@@ -247,6 +247,7 @@ select.inp{width:100%}
   </div>
   <div class="sws" id="sws"></div>
   <p class="muted" style="margin:8px 0 0">Ці кольори використовують анімації з розділу «Мій колір». Клік по квадратику ставить основний колір, з Shift — другий.</p>
+  <label class="tog"><span>🌈 Веселка замість моїх кольорів<small>усі анімації «Мій колір» плавно йдуть по веселці</small></span><span class="sw"><input type="checkbox" id="rbc"><span></span></span></label>
 
   <h3>Автоматика</h3>
   <label class="tog"><span>Авто-мікс<small>сама міняє анімацію з поточного списку</small></span><span class="sw"><input type="checkbox" id="auto"><span></span></span></label>
@@ -385,6 +386,23 @@ add('Два кольори, обмін',M,(t,i,n,P)=>{const k=clamp((sin(t*.8)*1
 add('Тиха пульсація',M,(t,i,n,P)=>sc(P.c1,.55+.45*sin(t*2+i)));
 add('Перетікання моїх кольорів',M,(t,i,n,P)=>{const x=t*.3;const s=floor(x),p=x-s;const a=s%2?P.c2:P.c1,b=s%2?P.c1:P.c2;return mix(a,b,clamp(p*3-i*1.2))});
 add('Іскри мого кольору',M,(t,i,n,P)=>{const q=floor(t*9);return rnd(q*5.7+i*33)>.78?P.c1:sc(P.c2,.12)});
+
+/* --- Веселкою: кожен спалах / вдих / удар наступним кольором веселки --- */
+const RB='Веселкою';
+const rb=(k,i)=>hsv(k/7+(i%2)*.5/7);           // 7 кольорів веселки по черзі; друга палка на пів кроку далі
+const rbr=(k,i)=>hsv(rnd(k*3.3+i*.7));        // випадковий колір
+add('Мерехтіння веселкою',RB,(t,i)=>{const q=floor(t*7);return q%2?sc(rb(floor(q/2),i),.2):rb(floor(q/2),i)});
+add('Стробо веселкою',RB,(t,i)=>{const x=t*8;return fract(x)<.3?rb(floor(x),i):BLACK},{fl:1});
+add('Дихання веселкою',RB,(t,i)=>{const x=t*.22;return sc(rb(floor(x),i),.03+.97*sin(fract(x)*PI)**2)});
+add('Серцебиття веселкою',RB,(t,i)=>{const x=(t+i*.15)/1.2;return sc(rb(floor(x),0),heartK(fract(x)*1.2))});
+add('Пульс веселкою',RB,(t,i)=>{const x=t*.6+i*.5;return sc(rb(floor(x),0),sin(fract(x)*PI)**2)});
+add('Комета веселкою',RB,(t,i)=>{const x=t*.8+i*.5;return sc(rb(floor(x),0),(1-fract(x))**3)});
+add('Блимання веселкою',RB,(t,i)=>{const x=t*2;return fract(x)<.5?rb(floor(x),i):BLACK});
+add('Повільне блимання веселкою',RB,(t,i)=>{const x=t*.8;const p=fract(x);return sc(rb(floor(x),i),p<.5?sin(p*2*PI*.5)**.5:0)});
+add('Стрибки веселкою',RB,(t,i)=>rb(floor(t*1.5),i));
+add('Мерехтіння випадковими кольорами',RB,(t,i)=>{const q=floor(t*7);return q%2?BLACK:rbr(floor(q/2),i)});
+add('Стробо випадковими кольорами',RB,(t,i)=>{const x=t*8;return fract(x)<.3?rbr(floor(x),i):BLACK},{fl:1});
+add('Іскри веселкою',RB,(t,i)=>{const q=floor(t*9);return rnd(q*5.7+i*33)>.78?rb(q,i):sc(hsv(t*.05+i*.5),.12)});
 
 /* --- Спокійні --- */
 const C='Спокійні';
@@ -531,7 +549,7 @@ rebuildCustoms();
 const S={
   speed:store.get('speed',100),bri:store.get('bri',100),rate:store.get('rate',30),
   c1:hex2(store.get('c1','#8b00ff')),c2:hex2(store.get('c2','#00e5ff')),
-  sync:store.get('sync',false),gamma:store.get('gamma',true),target:'all',
+  sync:store.get('sync',false),rbc:store.get('rbc',false),gamma:store.get('gamma',true),target:'all',
   auto:false,autoSec:store.get('autoSec',30),music:false,sens:store.get('sens',100),
   favs:new Set(store.get('favs',[])),cat:store.get('cat','Усі'),q:''
 };
@@ -740,7 +758,7 @@ function musicLevel(){
    ===================================================================== */
 function frame(){
   const now=performance.now();const dt=Math.min(.25,(now-lastNow)/1000);lastNow=now;simT+=dt*S.speed/100;
-  const P={c1:S.c1,c2:S.c2,T:(now-fxStart)/1000};
+  const P={c1:S.rbc?hsv(simT*.08):S.c1,c2:S.rbc?hsv(simT*.08+.5):S.c2,T:(now-fxStart)/1000};
   const ml=S.music?musicLevel():1;
   const n=slots.length;
   slots.forEach((s,k)=>{
@@ -827,7 +845,7 @@ $('#reconAll').onclick=reconnectKnown;
 /* =====================================================================
    ІНТЕРФЕЙС: бібліотека
    ===================================================================== */
-const CATS=['Усі','★ Улюблені','Мої',M,C,N,V,D,SG,H,A,PN];
+const CATS=['Усі','★ Улюблені','Мої',M,RB,C,N,V,D,SG,H,A,PN];
 let view=[];
 function filtered(){
   const q=S.q.toLowerCase().trim();
@@ -897,7 +915,7 @@ function uiLoop(now){
   paintStage();
   const nowSw=$('#nowSw').children;slots.forEach((s,k)=>{const e=nowSw[k];if(!e)return;const c=s.color;if(c){const col=`rgb(${c[0]|0},${c[1]|0},${c[2]|0})`;e.style.background=col;e.style.boxShadow=`0 0 14px ${col}`}else{e.style.background='#222';e.style.boxShadow='none'}});
   if(now-lastPv<45)return;lastPv=now;
-  const P={c1:S.c1,c2:S.c2,T:(performance.now()-fxStart)/1000};
+  const P={c1:S.rbc?hsv(simT*.08):S.c1,c2:S.rbc?hsv(simT*.08+.5):S.c2,T:(performance.now()-fxStart)/1000};
   $('#grid').querySelectorAll('.card').forEach(c=>{
     if(!c._vis||!c._f)return;
     for(let j=0;j<2;j++){let col;try{col=c._f.f(simT,j,2,P)}catch(e){col=BLACK}const r=clamp(col[0],0,255)|0,g=clamp(col[1],0,255)|0,b=clamp(col[2],0,255)|0;c._i[j].style.background=`rgb(${r},${g},${b})`;c._i[j].style.boxShadow=(r+g+b)>60?`0 0 8px rgba(${r},${g},${b},.8)`:'none'}
@@ -922,6 +940,7 @@ bindRange('bri','bri',v=>v+'%');
 bindRange('rate','rate',v=>v+' мс');
 bindRange('autoSec','autoSec',v=>v+' с');
 bindRange('sens','sens',v=>v+'%');
+const rbcEl=$('#rbc');rbcEl.checked=S.rbc;rbcEl.onchange=()=>{S.rbc=rbcEl.checked;store.set('rbc',S.rbc)};
 const sy=$('#sync');sy.checked=S.sync;sy.onchange=()=>{S.sync=sy.checked;store.set('sync',S.sync)};
 const ga=$('#gamma');ga.checked=S.gamma;ga.onchange=()=>{S.gamma=ga.checked;store.set('gamma',S.gamma);slots.forEach(s=>s.lastSent='')};
 $('#auto').onchange=e=>{S.auto=e.target.checked;lastMix=performance.now();toast(S.auto?'Авто-мікс увімкнено':'Авто-мікс вимкнено')};
