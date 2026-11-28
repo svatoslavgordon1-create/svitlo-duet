@@ -79,4 +79,4 @@ jobs:
             --title "Світло Дует для Android 1.0.${{ github.run_number }}" \
             --notes "APK для Android 7+. Завантаж на телефон і встанови поверх старої версії." \
             --target "$GITHUB_SHA" \
-            --latest=false
+            --latest
