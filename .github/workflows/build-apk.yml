@@ -6,8 +6,6 @@ name: Build APK
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - apps.json
   workflow_dispatch:
 
 permissions:
@@ -35,7 +33,7 @@ jobs:
       - name: Put the control panel into the app
         run: |
           mkdir -p android/app/src/main/assets
-          cp ios/SvitloDuet/Web/ble-polyfill.js android/app/src/main/assets/ble-polyfill.js
+          cp shared/ble-polyfill.js android/app/src/main/assets/ble-polyfill.js
           # load the Bluetooth bridge before the page's own scripts
           python3 - <<'EOF'
           src = open("index.html", encoding="utf-8").read()

@@ -1,8 +1,5 @@
-ios/SvitloDuet/Web/index.html
-ios/SvitloDuet.xcodeproj/
-ios/build/
 android/.gradle/
 android/build/
 android/app/build/
-android/app/src/main/assets/index.html
+android/app/src/main/assets/
 
