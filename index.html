@@ -238,9 +238,15 @@ select.inp{width:100%}
     <div class="row" style="margin-top:8px"><button class="sb prim" id="aiGo">✨ Створити світло</button>
       <label class="muted" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="aiWeb" checked> шукати в інтернеті</label></div>
     <p class="muted" id="aiOut" style="margin:8px 0 0"></p>
-    <details id="aiKeyBox"><summary>🔑 Ключ нейромережі</summary>
-      <p class="muted">Потрібен ключ Claude API з <b>console.anthropic.com</b> (розділ API Keys, ключ починається з sk-ant-). Він зберігається лише на цьому пристрої й надсилається тільки в Anthropic. Кожен запит коштує кілька центів з балансу твого акаунта.</p>
-      <div class="row"><input class="inp" id="aiKey" type="password" autocomplete="off" placeholder="sk-ant-…" style="flex:1;width:auto"><button class="sb" id="aiKeySave">Зберегти</button></div>
+    <details id="aiKeyBox"><summary>🔑 Нейромережа і ключ</summary>
+      <div class="ctl"><label for="aiProv">Нейромережа</label>
+        <select class="inp" id="aiProv">
+          <option value="gemini">Gemini від Google — безкоштовно (з денним лімітом)</option>
+          <option value="claude">Claude від Anthropic — платно, найкращі сценарії</option>
+        </select></div>
+      <p class="muted" id="aiKeyHelp"></p>
+      <div class="row"><input class="inp" id="aiKey" type="password" autocomplete="off" style="flex:1;width:auto"><button class="sb" id="aiKeySave">Зберегти</button></div>
+      <p class="muted" style="margin-top:6px">Ключ зберігається лише на цьому пристрої й надсилається тільки тій компанії, чия нейромережа вибрана.</p>
     </details>
   </div>
 
@@ -1439,6 +1445,7 @@ async function aiGenerate(){
   const btn=$('#aiGo'),out=$('#aiOut');
   btn.disabled=true;btn.textContent='✨ Думаю…';out.textContent=$('#aiWeb').checked?'Шукаю й складаю сценарій…':'Складаю сценарій…';
   try{
+    if(aiProv()==='gemini'){applyScenario(await geminiScenario(prompt,$('#aiWeb').checked),prompt);return}
     const client=await aiClient();
     const tools=[];
     if($('#aiWeb').checked)tools.push({type:'web_search_20260209',name:'web_search',max_uses:3});
@@ -1470,7 +1477,11 @@ async function aiGenerate(){
     applyScenario(call,prompt);
   }catch(e){
     const st=e&&e.status;
-    out.textContent=st===401?'Ключ не підходить: перевір його в 🔑':st===429?'Забагато запитів, спробуй за хвилину':st===402||/credit|balance/i.test(e.message||'')?'На акаунті Anthropic закінчився баланс':'Не вийшло: '+errText(e);
+    const gem=aiProv()==='gemini',msg=String(e&&e.message||'');
+    out.textContent=(st===401||(gem&&st===400&&/API key/i.test(msg)))?'Ключ не підходить: перевір його в 🔑':
+      (gem&&st===429)?'Безкоштовний ліміт Gemini на зараз вичерпано: спробуй за хвилину, а якщо не вийде — завтра':
+      (gem&&st===403)?'Gemini відмовив у доступі для цього ключа або країни: '+msg.slice(0,120):
+      st===429?'Забагато запитів, спробуй за хвилину':st===402||/credit|balance/i.test(e.message||'')?'На акаунті Anthropic закінчився баланс':'Не вийшло: '+errText(e);
     log('ШІ: '+errText(e));
   }finally{btn.disabled=false;btn.textContent='✨ Створити світло'}
 }
@@ -1487,9 +1498,64 @@ function applyScenario(raw,prompt){
 }
 $('#aiGo').onclick=aiGenerate;
 $('#aiPrompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();aiGenerate()}});
-$('#aiKey').value=store.get('aiKey','');
-$('#aiKeySave').onclick=()=>{store.set('aiKey',$('#aiKey').value.trim());toast($('#aiKey').value.trim()?'Ключ збережено на цьому пристрої':'Ключ видалено')};
-if(!store.get('aiKey',''))$('#aiKeyBox').open=true;
+/* ---------- Gemini (Google AI Studio): безкоштовний варіант ---------- */
+const aiProv=()=>store.get('aiProv','gemini');
+const keyName=()=>aiProv()==='gemini'?'aiKeyGemini':'aiKey';
+const GEM_API='https://generativelanguage.googleapis.com/v1beta';
+const GEMINI_SYSTEM=AI_SYSTEM.replace(/Потім обов'язково виклич інструмент create_scenario рівно один раз з повним сценарієм\./,
+  'Потім відповідай ЛИШЕ одним JSON-об\'єктом сценарію: без пояснень до нього, без ``` і без іншого тексту. Поля: name, explanation, loop_ms, background, brightness, layers.');
+class GemErr extends Error{constructor(status,msg){super(msg);this.status=status}}
+async function gemFetch(path,opt){
+  const key=store.get('aiKeyGemini','');
+  if(!key)throw new Error('Спершу встав ключ Gemini (🔑 нижче)');
+  const r=await fetch(GEM_API+path,{...opt,headers:{'Content-Type':'application/json','x-goog-api-key':key,...(opt&&opt.headers||{})}});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok){const m=(j.error&&j.error.message)||('HTTP '+r.status);throw new GemErr(r.status,m)}
+  return j;
+}
+// вибираємо найновішу доступну безкоштовну модель Flash-Lite (найбільший денний ліміт), інакше Flash
+async function gemModel(){
+  const cached=store.get('gemModel','');if(cached)return cached;
+  const j=await gemFetch('/models?pageSize=200',{method:'GET'});
+  const ok=(j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes('generateContent')&&/gemini/.test(m.name)&&/flash/.test(m.name)&&!/image|tts|audio|live|thinking|exp|embedding|vision|omni/.test(m.name));
+  const ver=n=>{const v=/gemini-(\d+(?:\.\d+)?)/.exec(n);return v?+v[1]:0};
+  const rank=m=>(/flash-lite/.test(m.name)?1000:0)+ver(m.name)*10-(/preview/.test(m.name)?1:0);
+  ok.sort((a,b)=>rank(b)-rank(a));
+  if(!ok.length)throw new Error('Gemini не знайшов доступної моделі для цього ключа');
+  const name=ok[0].name.replace(/^models\//,'');store.set('gemModel',name);log('Gemini: модель '+name);return name;
+}
+async function geminiScenario(prompt,web){
+  const model=await gemModel();
+  const body={
+    systemInstruction:{parts:[{text:GEMINI_SYSTEM}]},
+    contents:[{role:'user',parts:[{text:prompt}]}],
+    generationConfig:web?{temperature:.9}:{temperature:.9,responseMimeType:'application/json'}
+  };
+  if(web)body.tools=[{google_search:{}}];
+  let j;
+  try{j=await gemFetch('/models/'+model+':generateContent',{method:'POST',body:JSON.stringify(body)})}
+  catch(e){if(e.status===404){store.set('gemModel','')}throw e}
+  const cand=(j.candidates||[])[0];
+  if(!cand)throw new Error('Gemini не відповів'+(j.promptFeedback&&j.promptFeedback.blockReason?' ('+j.promptFeedback.blockReason+')':''));
+  const text=((cand.content&&cand.content.parts)||[]).map(p=>p.text||'').join('');
+  const a=text.indexOf('{'),b=text.lastIndexOf('}');
+  if(a<0||b<=a)throw new Error('Gemini повернув не сценарій: '+text.slice(0,120));
+  return JSON.parse(text.slice(a,b+1));
+}
+
+function renderKeyBox(){
+  const g=aiProv()==='gemini';
+  $('#aiProv').value=aiProv();
+  $('#aiKey').placeholder=g?'AIza…':'sk-ant-…';
+  $('#aiKey').value=store.get(keyName(),'');
+  $('#aiKeyHelp').innerHTML=g
+    ?'Безкоштовний ключ: відкрий <b>aistudio.google.com</b>, увійди Google-акаунтом, натисни <b>Get API key → Create API key</b> і скопіюй ключ (починається з AIza). Безкоштовно є денний ліміт запитів; якщо він закінчиться, спробуй завтра.'
+    :'Платний ключ Claude API з <b>console.anthropic.com</b> → API Keys (починається з sk-ant-). Кожен сценарій коштує кілька центів з балансу твого акаунта.';
+}
+$('#aiProv').onchange=e=>{store.set('aiProv',e.target.value);renderKeyBox()};
+$('#aiKeySave').onclick=()=>{const v=$('#aiKey').value.trim();store.set(keyName(),v);if(aiProv()==='gemini')store.set('gemModel','');toast(v?'Ключ збережено на цьому пристрої':'Ключ видалено')};
+renderKeyBox();
+if(!store.get(keyName(),''))$('#aiKeyBox').open=true;
 
 /* клавіатура */
 document.addEventListener('keydown',e=>{
