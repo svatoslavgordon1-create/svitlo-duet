@@ -14,8 +14,14 @@ import android.provider.Settings
 import android.view.WindowManager
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.core.content.ContextCompat
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 
 /**
  * The remote: shows the same control panel as the website (assets/index.html).
@@ -57,9 +63,48 @@ class MainActivity : Activity() {
             }
         }
         web.addJavascriptInterface(BleBridge(this, web), "AndroidBle")
-        web.loadUrl("file:///android_asset/index.html")
+        web.webViewClient = object : WebViewClient() {
+            // only the control panel itself opens inside the app; any other link goes to the browser
+            override fun shouldOverrideUrlLoading(v: WebView, req: WebResourceRequest): Boolean {
+                val u = req.url.toString()
+                if (u.startsWith(REMOTE_URL) || u.startsWith(LOCAL_URL)) return false
+                try { startActivity(Intent(Intent.ACTION_VIEW, req.url)) } catch (_: Exception) {}
+                return true
+            }
+            // no internet or the site is down: use the copy built into the app
+            override fun onReceivedError(v: WebView, req: WebResourceRequest, err: WebResourceError) {
+                if (req.isForMainFrame) useLocal()
+            }
+            override fun onReceivedHttpError(v: WebView, req: WebResourceRequest, resp: WebResourceResponse) {
+                if (req.isForMainFrame && resp.statusCode >= 400) useLocal()
+            }
+        }
+        loadPanel()
 
         askBluetoothPermissions()
+    }
+
+    private var usingLocal = false
+
+    /**
+     * The panel (animations, AI engine, UI) is loaded from the website, so new animations and
+     * engine updates arrive without rebuilding the APK. The Bluetooth bridge is injected before
+     * the page's own scripts. Without that WebView feature, or offline, the built-in copy is used.
+     */
+    private fun loadPanel() {
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            val js = assets.open("ble-polyfill.js").bufferedReader().use { it.readText() }
+            WebViewCompat.addDocumentStartJavaScript(web, js, setOf(REMOTE_ORIGIN))
+            web.loadUrl(REMOTE_URL)
+        } else {
+            useLocal()
+        }
+    }
+
+    private fun useLocal() {
+        if (usingLocal) return
+        usingLocal = true
+        web.loadUrl(LOCAL_URL)
     }
 
     private fun neededFor(r: PermissionRequest): List<String> {
@@ -136,6 +181,9 @@ class MainActivity : Activity() {
     // note: web.onPause() is never called on purpose — the page keeps animating in the background
 
     companion object {
+        private const val REMOTE_ORIGIN = "https://svatoslavgordon1-create.github.io"
+        private const val REMOTE_URL = "$REMOTE_ORIGIN/svitlo-duet/"
+        private const val LOCAL_URL = "file:///android_asset/index.html"
         private const val REQ_BT = 1
         private const val REQ_MIC = 2
     }

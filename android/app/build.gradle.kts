@@ -48,4 +48,6 @@ android {
 
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
+    // document-start script: injects the Bluetooth bridge into the panel loaded from the website
+    implementation("androidx.webkit:webkit:1.11.0")
 }

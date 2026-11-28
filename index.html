@@ -232,9 +232,9 @@ select.inp{width:100%}
 
 <!-- ===== RIGHT: controls ===== -->
 <aside class="col right">
-  <h3>✨ Світло за настроєм</h3>
+  <h3>✨ Нова анімація від ШІ</h3>
   <div class="ai">
-    <textarea class="inp" id="aiPrompt" rows="2" placeholder="Напиши настрій, подію чи парфум: «офігенний настрій», «дощовий вечір з чаєм», «Tobacco Vanille»"></textarea>
+    <textarea class="inp" id="aiPrompt" rows="2" placeholder="Опиши ефект або настрій: «падаюча комета з фіолетовим хвостом», «гроза з блискавками», «Tobacco Vanille»"></textarea>
     <div class="row" style="margin-top:8px"><button class="sb prim" id="aiGo">✨ Створити світло</button>
       <label class="muted" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="aiWeb" checked> шукати в інтернеті</label></div>
     <p class="muted" id="aiOut" style="margin:8px 0 0"></p>
@@ -686,12 +686,166 @@ for(const name in PAL){
 });
 const BASE_COUNT=FX.length;
 
+/* =====================================================================
+   ДВИГУН СЦЕНАРІЇВ: анімація описана JSON-ом (його складає ШІ), без коду.
+   Сценарій = фон + до 6 шарів. Кожен шар дає колір для палки i в момент t;
+   шари змішуються (max / add / over). Палка = одна «точка», тому рух і хвіст
+   передаються часом: комета спершу на палці 1, потім на палці 2, хвіст згасає.
+   Ту саму специфікацію виконує Kotlin-двигун у Світло ТВ (ScenarioEngine.kt).
+   ===================================================================== */
+const SCN_LAYERS=['glow','pulse','comet','flash','flicker','sparkle','wave'];
+const SCN_BLENDS=['max','add','over'];
+const num=(v,d,a,b)=>{v=+v;if(!isFinite(v))v=d;return Math.min(b,Math.max(a,v))};
+const hexOk=s=>typeof s==='string'&&/^#[0-9a-fA-F]{6}$/.test(s.trim());
+// приводить будь-який JSON до безпечного сценарію з допустимими межами
+function sanitizeScenario(raw){
+  const s=raw&&typeof raw==='object'?raw:{};
+  const out={
+    name:String(s.name||'Сценарій').slice(0,40),
+    explanation:String(s.explanation||'').slice(0,300),
+    loop_ms:Math.round(num(s.loop_ms,8000,500,120000)),
+    background:hexOk(s.background)?s.background.trim():'#000000',
+    brightness:Math.round(num(s.brightness,90,5,100)),
+    layers:[]
+  };
+  for(const L of (Array.isArray(s.layers)?s.layers:[]).slice(0,6)){
+    if(!L||!SCN_LAYERS.includes(L.type))continue;
+    const colors=(Array.isArray(L.colors)?L.colors:[]).filter(hexOk).slice(0,7).map(x=>x.trim());
+    if(!colors.length)colors.push('#ffffff');
+    out.layers.push({
+      type:L.type,colors,
+      blend:SCN_BLENDS.includes(L.blend)?L.blend:'max',
+      intensity:num(L.intensity,1,0,1),
+      start_ms:Math.round(num(L.start_ms,0,0,out.loop_ms)),
+      end_ms:Math.round(num(L.end_ms,out.loop_ms,0,out.loop_ms)),
+      cycle_ms:Math.round(num(L.cycle_ms,0,0,120000)),
+      smooth:L.smooth!==false,
+      stick_offset:num(L.stick_offset,0,0,1),
+      period_ms:Math.round(num(L.period_ms,2000,60,120000)),
+      attack_ms:Math.round(num(L.attack_ms,300,0,60000)),
+      hold_ms:Math.round(num(L.hold_ms,0,0,60000)),
+      decay_ms:Math.round(num(L.decay_ms,700,0,60000)),
+      min:num(L.min,0,0,1),
+      color_step:!!L.color_step,
+      direction:['1to2','2to1','bounce','random'].includes(L.direction)?L.direction:'1to2',
+      travel_ms:Math.round(num(L.travel_ms,1200,100,60000)),
+      tail_ms:Math.round(num(L.tail_ms,600,0,60000)),
+      pause_ms:Math.round(num(L.pause_ms,800,0,120000)),
+      explode:!!L.explode,
+      explode_ms:Math.round(num(L.explode_ms,1500,100,60000)),
+      explode_color:hexOk(L.explode_color)?L.explode_color.trim():'#ffffff',
+      rate_per_min:num(L.rate_per_min,12,0.2,1200),
+      flash_ms:Math.round(num(L.flash_ms,80,10,5000)),
+      double_prob:num(L.double_prob,0.4,0,1),
+      both_prob:num(L.both_prob,0.5,0,1),
+      random:L.random!==false,
+      speed:num(L.speed,1,0.05,10),
+      depth:num(L.depth,0.6,0,1),
+      density:num(L.density,0.3,0,1)
+    });
+  }
+  if(!out.layers.length)out.layers.push(sanitizeScenario({layers:[{type:'glow',colors:['#ff6a00','#ffd200'],cycle_ms:6000}]}).layers[0]);
+  return out;
+}
+const ex=x=>Math.exp(-Math.max(0,x));
+// одна подія з атакою, утриманням і згасанням; x — мс від початку події
+function envelope(x,a,h,d){if(x<0)return 0;if(x<a)return a?x/a:1;x-=a;if(x<h)return 1;x-=h;return d?Math.max(0,1-x/d)**2:0}
+function layerColor(L,i,t,pc){
+  const C=L.colors.map(hex2),n=C.length,other=1-(i%2);
+  switch(L.type){
+    case 'glow':{
+      if(!L.cycle_ms||n===1)return [C[0],1];
+      const x=t/L.cycle_ms+(i%2)*L.stick_offset;
+      return [L.smooth?palAt(C,x):palStep(C,floor(x*n)),1];
+    }
+    case 'pulse':{
+      const ph=t+(i%2)*L.stick_offset*L.period_ms,k=floor(ph/L.period_ms),x=ph-k*L.period_ms;
+      const e=envelope(x,L.attack_ms,L.hold_ms,L.decay_ms);
+      return [L.color_step?C[((k%n)+n)%n]:C[0],L.min+(1-L.min)*e];
+    }
+    case 'wave':{
+      const v=(1+sin(TAU*(t/L.period_ms-(i%2)*L.stick_offset)))/2;
+      return [n>1?palAt(C,t/(L.period_ms*4)):C[0],L.min+(1-L.min)*v];
+    }
+    case 'comet':{
+      // цикл: проліт (travel) → вибух (якщо є) → пауза
+      const cyc=L.travel_ms+(L.explode?L.explode_ms:0)+L.pause_ms,k=floor(t/cyc),x=t-k*cyc;
+      let dir=L.direction;if(dir==='bounce')dir=k%2?'2to1':'1to2';if(dir==='random')dir=rnd(k*7.3)>.5?'2to1':'1to2';
+      const order=dir==='1to2'?(i%2):other;                  // 0 — ця палка перша на шляху, 1 — друга
+      const hit=L.travel_ms*(order===0?.3:.8);               // коли голова комети проходить цю палку
+      const head=C[0],tail=C[1]||C[0];
+      let c=BLACK,v=0;
+      if(x<hit){v=ex((hit-x)/(L.travel_ms*.12))}             // наближення: розгоряється
+      else{const d=x-hit;v=L.tail_ms?ex(d/(L.tail_ms/2.5)):0;c=mix(tail,head,ex(d/(L.tail_ms/5+1)))}
+      if(x<hit)c=head;
+      if(L.explode){
+        const xe=x-L.travel_ms;
+        if(xe>=0&&xe<L.explode_ms){
+          const ec=hex2(L.explode_color),q=xe/L.explode_ms;
+          let ev=xe<70?1:(1-q)**1.6;
+          let cc=xe<70?WHITE:mix(ec,tail,q*.6);
+          if(q>.1&&q<.8&&rnd(floor(t/35)*1.37+i*9)>.72)cc=mix(cc,WHITE,.6);   // іскри
+          if(ev>v){c=cc;v=ev}
+        }
+      }
+      return [c,v];
+    }
+    case 'flash':{
+      let v=0;
+      if(!L.random){const x=t%L.period_ms;v=envelope(x,0,L.flash_ms,L.decay_ms)}
+      else{
+        const slot=60000/L.rate_per_min;
+        for(let back=0;back<3;back++){                       // подія могла початися в попередньому слоті
+          const k=floor(t/slot)-back,ev=k*slot+rnd(k*1.7+3)*slot*.6,x=t-ev;
+          const both=rnd(k*3.1+5)<L.both_prob,who=rnd(k*5.3+1)>.5?1:0;
+          if(!both&&who!==i%2)continue;
+          let e=envelope(x,0,L.flash_ms,L.decay_ms);
+          if(rnd(k*9.7+2)<L.double_prob)e=Math.max(e,.8*envelope(x-L.flash_ms*2.6,0,L.flash_ms,L.decay_ms));
+          v=Math.max(v,e);
+        }
+      }
+      return [C[0],v];
+    }
+    case 'flicker':{
+      const s=L.speed,k=noise(t/1000*6*s+i*31)*.6+noise(t/1000*17*s+i*7)*.4;
+      return [n>1?palLin(C,k):C[0],(1-L.depth)+L.depth*k];
+    }
+    case 'sparkle':{
+      let v=0,c=C[0];
+      const slot=Math.max(30,L.flash_ms);
+      for(let back=0;back<3;back++){
+        const k=floor(t/slot)-back;
+        if(rnd(k*4.1+i*17)<L.density){const e=envelope(t-k*slot,0,L.flash_ms*.4,L.decay_ms);if(e>v){v=e;c=C[floor(rnd(k*2.9+i)*n)%n]}}
+      }
+      return [c,v];
+    }
+  }
+  return [BLACK,0];
+}
+function scenarioColor(s,i,tSec){
+  const t=Math.max(0,tSec*1000),tl=t%s.loop_ms;
+  let out=hex2(s.background);
+  for(const L of s.layers){
+    if(tl<L.start_ms||tl>L.end_ms)continue;
+    const [c,v0]=layerColor(L,i,t,tl),v=clamp(v0)*L.intensity;
+    if(v<=0)continue;
+    if(L.blend==='add')out=out.map((x,j)=>Math.min(255,x+c[j]*v));
+    else if(L.blend==='over')out=mix(out,c,v);
+    else out=mx(out,sc(c,v));
+  }
+  return sc(out,s.brightness/100);
+}
+
 /* --- мої збережені --- */
 let customs=store.get('customs',[]);
+let scenarios=store.get('scenarios',[]);          // локальна база ШІ-сценаріїв
+const SC='ШІ-сценарії';
 function buildCustom(c){const p=c.pal.map(hex2);return {n:c.name,cat:'Мої',custom:1,f:PAT[c.pat][1](p,c.spd/100,c.off/100)}}
+function buildScenario(s){const z=sanitizeScenario(s);return {n:z.name,cat:SC,custom:1,scn:z,f:(t,i)=>scenarioColor(z,i,t)}}
 function rebuildCustoms(){
   FX.length=BASE_COUNT;for(const k in FXBY)if(FXBY[k].custom)delete FXBY[k];
   customs.forEach(c=>{if(!PAT[c.pat])return;const e=buildCustom(c);FX.push(e);FXBY[e.n]=e});
+  scenarios.forEach(s=>{const e=buildScenario(s);if(FXBY[e.n])return;FX.push(e);FXBY[e.n]=e});
 }
 rebuildCustoms();
 
@@ -1025,7 +1179,7 @@ $('#reconAll').onclick=reconnectKnown;
 /* =====================================================================
    ІНТЕРФЕЙС: бібліотека
    ===================================================================== */
-const CATS=['Усі','★ Улюблені','Мої',M,RB,FL,K,NL,NY,C,N,V,D,SG,H,A,PN];
+const CATS=['Усі','★ Улюблені',SC,'Мої',M,RB,FL,K,NL,NY,C,N,V,D,SG,H,A,PN];
 let view=[];
 function filtered(){
   const q=S.q.toLowerCase().trim();
@@ -1058,7 +1212,7 @@ function renderLib(){
 }
 $('#grid').addEventListener('click',e=>{
   const st=e.target.closest('[data-star]');if(st){toggleFav(st.dataset.star);return}
-  const dl=e.target.closest('[data-del]');if(dl){customs=customs.filter(c=>c.name!==dl.dataset.del);store.set('customs',customs);rebuildCustoms();slots.forEach(s=>{if(s.fx&&!FXBY[s.fx])s.fx='Веселка'});renderLib();return}
+  const dl=e.target.closest('[data-del]');if(dl){customs=customs.filter(c=>c.name!==dl.dataset.del);store.set('customs',customs);scenarios=scenarios.filter(s=>s.name!==dl.dataset.del);store.set('scenarios',scenarios);rebuildCustoms();slots.forEach(s=>{if(s.fx&&!FXBY[s.fx])s.fx='Веселка'});renderLib();return}
   const c=e.target.closest('.card');if(c)applyFx(c.dataset.fx);
 });
 $('#grid').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList.contains('card'))applyFx(e.target.dataset.fx)});
@@ -1207,34 +1361,47 @@ $('#bSave').onclick=()=>{
 };
 renderBPal();showB();
 
-/* ---------- ✨ Світло за настроєм: Claude підбирає анімацію (з пошуком в інтернеті) ---------- */
-const AI_MOTIONS=['flow','xfade','pulse','breathe','drift','sparkle','comet','wave','updown','pendulum','mirror','twinkle','pingpong','heart','chase','jump','glitch','strobe'];
-const AI_SYSTEM=`Ти світлодизайнер для двох RGB LED-палок (кожна палка світиться одним кольором на всю довжину; палок дві, вони стоять поруч).
-Користувач описує настрій, подію, місце, фільм, пісню або парфум. Підбери світло, яке передає цей настрій.
-Якщо в запиті є назва конкретної речі (парфум, фільм, пісня, бренд, місце) і ти не впевнений у її характері, пошукай в інтернеті: для парфуму — ноти й настрій, для фільму чи пісні — атмосферу.
-Потім обов'язково виклич інструмент set_light рівно один раз.
-Рухи (motion):
-flow — кольори плавно перетікають; xfade — колір перетікає з однієї палки в іншу; pulse — пульсація; breathe — повільне дихання;
-drift — живе тихе мерехтіння; sparkle — іскри; comet — спалах і згасання; wave — хвиля між палками; updown — розгоряється й гасне, палки по черзі;
-pendulum — світло гойдається між палками; mirror — палки в протилежних кольорах; twinkle — мерехтіння; pingpong — світло перестрибує;
-heart — серцебиття; chase — колір наздоганяє колір; jump — різкі стрибки кольорів; glitch — збої; strobe — стробоскоп (тільки для дуже енергійного).
-Кольори добирай насичені й такі, що гарно виглядають на світлодіодах (уникай сірих і брудних відтінків; для теплих настроїв — бурштин, мед, золото, вишня).
-speed: 0.2 дуже повільно … 1 звичайно … 3 дуже швидко. offset: 0 — палки однакові, 0.5 — зсунуті, 1 — максимально різні.
-brightness: 5–100. Назва й пояснення — українською, пояснення 1–2 речення: чому такі кольори й рух.`;
+/* ---------- ✨ ШІ складає повний сценарій анімації (з пошуком в інтернеті) ---------- */
+const AI_SYSTEM=`Ти світлодизайнер і програміст світлових сценаріїв для двох RGB LED-палок.
+Кожна палка світиться ОДНИМ кольором на всю довжину; палок дві (палка 1 зліва, палка 2 справа). Отже «рух», «напрямок», «хвіст» і «падіння» передаються часом: щось спалахує на одній палці, потім на іншій, і згасає з хвостом.
+Користувач описує ефект («падаюча комета з фіолетовим хвостом», «гроза з блискавками»), настрій, подію, фільм, пісню чи парфум.
+Якщо це назва конкретної речі (парфум, фільм, пісня, місце) і ти не впевнений у її характері, коротко пошукай в інтернеті.
+Потім обов'язково виклич інструмент create_scenario рівно один раз з повним сценарієм.
+
+Сценарій: loop_ms (довжина циклу), background (фон, часто #000000 або дуже темний), brightness (5–100), layers (1–6 шарів, змішуються по черзі).
+Кожен шар: type, colors (1–7 кольорів #RRGGBB), blend (max — найяскравіше перемагає, add — додати світло, over — накрити), intensity (0–1), start_ms/end_ms (вікно всередині циклу; за замовчуванням увесь цикл), і параметри свого типу:
+- glow: постійне світло або повільна зміна кольорів. cycle_ms (0 — статично), smooth (true — плавно, false — стрибками), stick_offset (0–1, зсув другої палки по циклу).
+- pulse: періодичні спалахи/дихання. period_ms, attack_ms (розгоряння), hold_ms (утримання), decay_ms (згасання), min (0–1 мінімальна яскравість між імпульсами), stick_offset (0–1 зсув другої палки у частці періоду; 0.5 — по черзі), color_step (true — кожен імпульс наступним кольором).
+- comet: комета пролітає з однієї палки на іншу. colors[0] — голова, colors[1] — хвіст. direction: 1to2 | 2to1 | bounce | random. travel_ms (час прольоту), tail_ms (довжина хвоста = скільки згасає слід), pause_ms (темна пауза між кометами), explode (true — наприкінці вибух на обох палках), explode_ms, explode_color.
+- flash: блискавки/спалахи. random (true — випадкові, як гроза; false — регулярні з period_ms), rate_per_min (скільки подій за хвилину), flash_ms (тривалість спалаху), decay_ms (згасання), double_prob (0–1 ймовірність подвійного спалаху), both_prob (0–1: обидві палки разом чи одна).
+- flicker: живе полум'я/свічка/мерехтіння. speed (0.2–5), depth (0–1 сила мерехтіння), colors — від тьмяного до яскравого.
+- sparkle: випадкові іскри. density (0–1), flash_ms, decay_ms, colors.
+- wave: хвиля яскравості між палками. period_ms, stick_offset (0.5 — палки в протифазі), min.
+Порада: фон + 1–3 шари зазвичай найкраще. Гроза = темно-синій glow або flicker + flash (random, double_prob≈0.5). Падаюча комета = comet (+ explode, якщо просять вибух) на чорному фоні.
+Кольори — насичені, гарні на світлодіодах (уникай сірих). name — коротка назва українською (2–4 слова), explanation — 1–2 речення українською.`;
 const AI_TOOL={
-  name:'set_light',
-  description:'Увімкнути на двох LED-палках анімацію, що передає настрій користувача.',
-  strict:true,
-  input_schema:{type:'object',additionalProperties:false,
-    required:['name','colors','motion','speed','offset','brightness','explanation'],
+  name:'create_scenario',
+  description:'Створити й увімкнути світловий сценарій на двох LED-палках.',
+  input_schema:{type:'object',
+    required:['name','explanation','loop_ms','background','brightness','layers'],
     properties:{
-      name:{type:'string',description:'Коротка назва анімації українською, 2–4 слова'},
-      colors:{type:'array',items:{type:'string'},description:'Від 2 до 7 кольорів у форматі #RRGGBB'},
-      motion:{type:'string',enum:AI_MOTIONS},
-      speed:{type:'number',description:'0.2–3'},
-      offset:{type:'number',description:'0–1'},
+      name:{type:'string'},
+      explanation:{type:'string'},
+      loop_ms:{type:'integer',description:'500–120000'},
+      background:{type:'string',description:'#RRGGBB'},
       brightness:{type:'integer',description:'5–100'},
-      explanation:{type:'string',description:'1–2 речення українською'}
+      layers:{type:'array',description:'1–6 шарів',items:{type:'object',required:['type','colors'],properties:{
+        type:{type:'string',enum:SCN_LAYERS},
+        colors:{type:'array',items:{type:'string'},description:'1–7 кольорів #RRGGBB'},
+        blend:{type:'string',enum:SCN_BLENDS},
+        intensity:{type:'number'},start_ms:{type:'integer'},end_ms:{type:'integer'},
+        cycle_ms:{type:'integer'},smooth:{type:'boolean'},stick_offset:{type:'number'},
+        period_ms:{type:'integer'},attack_ms:{type:'integer'},hold_ms:{type:'integer'},decay_ms:{type:'integer'},min:{type:'number'},color_step:{type:'boolean'},
+        direction:{type:'string',enum:['1to2','2to1','bounce','random']},travel_ms:{type:'integer'},tail_ms:{type:'integer'},pause_ms:{type:'integer'},
+        explode:{type:'boolean'},explode_ms:{type:'integer'},explode_color:{type:'string'},
+        random:{type:'boolean'},rate_per_min:{type:'number'},flash_ms:{type:'integer'},double_prob:{type:'number'},both_prob:{type:'number'},
+        speed:{type:'number'},depth:{type:'number'},density:{type:'number'}
+      }}}
     }}
 };
 let anthropicMod=null;
@@ -1248,9 +1415,9 @@ async function aiClient(){
 }
 async function aiGenerate(){
   const prompt=$('#aiPrompt').value.trim();
-  if(!prompt){toast('Напиши настрій або назву');return}
+  if(!prompt){toast('Опиши ефект або настрій');return}
   const btn=$('#aiGo'),out=$('#aiOut');
-  btn.disabled=true;btn.textContent='✨ Думаю…';out.textContent=$('#aiWeb').checked?'Шукаю й підбираю кольори…':'Підбираю кольори…';
+  btn.disabled=true;btn.textContent='✨ Думаю…';out.textContent=$('#aiWeb').checked?'Шукаю й складаю сценарій…':'Складаю сценарій…';
   try{
     const client=await aiClient();
     const tools=[];
@@ -1261,47 +1428,42 @@ async function aiGenerate(){
     for(let round=0;round<4&&!call;round++){
       const r=await client.beta.messages.create({
         model:'claude-opus-5-5',
-        max_tokens:8000,
+        max_tokens:12000,
         betas:['server-side-fallback-2026-07-01'],
         fallbacks:'default',
-        output_config:{effort:'low'},
+        output_config:{effort:'medium'},
         system:AI_SYSTEM,
         tools,
         messages
       });
       if(r.stop_reason==='refusal'){throw new Error('Нейромережа відмовилась відповідати на цей запит'+(r.stop_details&&r.stop_details.explanation?': '+r.stop_details.explanation:''))}
       for(const b of r.content){
-        if(b.type==='tool_use'&&b.name==='set_light')call=b.input;
+        if(b.type==='tool_use'&&b.name==='create_scenario')call=b.input;
         if(b.type==='text')text+=b.text;
       }
       if(call)break;
       if(r.stop_reason==='pause_turn'){messages.push({role:'assistant',content:r.content});continue}
-      if(r.stop_reason==='end_turn'){messages.push({role:'assistant',content:r.content},{role:'user',content:'Тепер виклич set_light.'});continue}
+      if(r.stop_reason==='end_turn'){messages.push({role:'assistant',content:r.content},{role:'user',content:'Тепер виклич create_scenario.'});continue}
       break;
     }
-    if(!call)throw new Error(text?text.slice(0,200):'Нейромережа не повернула анімацію, спробуй ще раз');
-    applyAiLight(call);
+    if(!call)throw new Error(text?text.slice(0,200):'Нейромережа не повернула сценарій, спробуй ще раз');
+    applyScenario(call,prompt);
   }catch(e){
     const st=e&&e.status;
     out.textContent=st===401?'Ключ не підходить: перевір його в 🔑':st===429?'Забагато запитів, спробуй за хвилину':st===402||/credit|balance/i.test(e.message||'')?'На акаунті Anthropic закінчився баланс':'Не вийшло: '+errText(e);
     log('ШІ: '+errText(e));
   }finally{btn.disabled=false;btn.textContent='✨ Створити світло'}
 }
-function applyAiLight(c){
-  const okHex=s=>typeof s==='string'&&/^#[0-9a-fA-F]{6}$/.test(s.trim());
-  let pal=(Array.isArray(c.colors)?c.colors:[]).map(s=>String(s).trim()).filter(okHex).slice(0,7);
-  if(pal.length===0)pal=['#ff6a00','#ffd200'];
-  if(pal.length===1)pal.push(pal[0]);
-  const pat=AI_MOTIONS.includes(c.motion)?c.motion:'flow';
-  const spd=Math.round(clamp(+c.speed||1,.2,3)*100), off=Math.round(clamp(+c.offset||.5,0,1)*100);
-  let name='✨ '+String(c.name||'Мій настрій').slice(0,40),j=2;
-  while(FXBY[name]&&!FXBY[name].custom)name='✨ '+String(c.name||'Мій настрій').slice(0,36)+' '+j++;
-  customs=customs.filter(x=>x.name!==name);
-  customs.push({name,pal,pat,spd,off});store.set('customs',customs);rebuildCustoms();
-  const b=Math.round(clamp(+c.brightness||80,5,100));S.bri=b;$('#bri').value=b;$('#briO').textContent=b+'%';store.set('bri',b);
+// зберігає сценарій у локальну базу (розділ «ШІ-сценарії») і одразу вмикає його
+function applyScenario(raw,prompt){
+  const s=sanitizeScenario(raw);
+  let base='✨ '+s.name,name=base,j=2;
+  while(FXBY[name]&&!FXBY[name].custom)name=base+' '+j++;
+  s.name=name;s.prompt=String(prompt||'').slice(0,200);s.created=new Date().toISOString();
+  scenarios=scenarios.filter(x=>x.name!==name);scenarios.push(s);store.set('scenarios',scenarios);rebuildCustoms();
   applyFx(name);
-  $('#aiOut').innerHTML='<b>'+esc(name.slice(2))+'</b>: '+esc(String(c.explanation||''))+' <span class="muted">(збережено в «Мої»)</span>';
-  log('ШІ: '+name+' · '+pat+' · '+pal.join(' '));
+  $('#aiOut').innerHTML='<b>'+esc(name.slice(2))+'</b>: '+esc(s.explanation)+' <span class="muted">('+s.layers.map(l=>l.type).join(' + ')+'; збережено в «ШІ-сценарії»)</span>';
+  log('ШІ-сценарій: '+name+' · '+JSON.stringify(s).length+' байт');
 }
 $('#aiGo').onclick=aiGenerate;
 $('#aiPrompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();aiGenerate()}});

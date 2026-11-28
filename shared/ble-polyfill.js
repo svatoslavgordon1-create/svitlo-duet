@@ -5,6 +5,7 @@
   var ios = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.ble;
   var android = window.AndroidBle;
   if (!ios && !android) return;
+  if (window.__svitloNative) return; // already installed (document-start script + bundled copy)
   window.__svitloNative = true;
   // Android keeps animating in the background (foreground service), so no hand-off there
   if (android) window.__svitloAlwaysOn = true;
