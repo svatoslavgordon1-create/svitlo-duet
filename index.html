@@ -1,0 +1,963 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Світло Дует</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700;800&family=Manrope:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#06060b;--panel:#0f0f18;--panel2:#151522;--line:#232335;--line2:#30304a;
+  --ink:#f0eff8;--mute:#8f8daa;--dim:#5d5b78;
+  --acc:#7cf2d6;--acc2:#b48bff;--warn:#ff5d7a;
+  --r:16px;
+}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Manrope,"Segoe UI",system-ui,sans-serif;overflow:hidden}
+button,select,input{font:inherit;color:var(--ink)}
+button{cursor:pointer}
+::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:#262638;border-radius:10px;border:2px solid var(--bg)}::-webkit-scrollbar-track{background:transparent}
+
+/* ---------- layout ---------- */
+.app{display:grid;grid-template-rows:auto 1fr;height:100vh}
+header{display:flex;align-items:center;gap:14px;padding:12px 18px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,#0b0b14,#07070c)}
+.logo{display:flex;align-items:center;gap:10px;font:800 18px/1 Unbounded,sans-serif;letter-spacing:.02em}
+.logo b{display:inline-flex;gap:4px}
+.logo b i{width:6px;height:22px;border-radius:4px;background:var(--acc);box-shadow:0 0 12px var(--acc)}
+.logo b i+i{background:var(--acc2);box-shadow:0 0 12px var(--acc2)}
+.logo span{color:var(--mute);font:500 12px Manrope,sans-serif;letter-spacing:.08em;text-transform:uppercase}
+.pill{padding:5px 12px;border-radius:99px;border:1px solid var(--line2);font-size:13px;color:var(--mute)}
+.pill.ok{color:#04221b;background:var(--acc);border-color:var(--acc);font-weight:700}
+.hsp{flex:1}
+.hbtn{background:var(--panel2);border:1px solid var(--line2);border-radius:12px;padding:8px 14px;min-height:40px;display:inline-flex;align-items:center;gap:8px}
+.hbtn:hover{border-color:var(--acc)}
+.hbtn.prim{background:var(--acc);color:#04221b;border-color:var(--acc);font-weight:700}
+.main{display:grid;grid-template-columns:330px 1fr 320px;min-height:0}
+.col{overflow:auto;min-height:0;padding:16px}
+.col.left{border-right:1px solid var(--line);background:#08080e}
+.col.right{border-left:1px solid var(--line);background:#08080e}
+@media (max-width:1100px){.main{grid-template-columns:290px 1fr}.col.right{grid-column:1/-1;border-left:0;border-top:1px solid var(--line)}body{overflow:auto}.app{height:auto}.col{overflow:visible}}
+@media (max-width:760px){.main{grid-template-columns:1fr}}
+@media (max-width:980px){header{flex-wrap:wrap}.logo span{display:none}.logo{white-space:nowrap}.hbtn{padding:6px 10px}}
+/* телефон */
+@media (max-width:760px){
+  header{gap:8px;padding-block:10px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+  header .hsp{display:none}
+  header .hbtn{flex:1 1 0;justify-content:center;font-size:13px;min-height:40px;padding:6px 4px}
+  .logo{flex:1 0 100%}
+  #conPill{position:absolute;right:max(16px,env(safe-area-inset-right,0px));top:12px}
+  header{position:relative}
+  .col{padding-block:14px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+  .col.left{border-right:0;border-bottom:1px solid var(--line)}
+  .lib{padding:0}
+  .now{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+  .now .tt div{font-size:18px}
+  .filters{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+  .chips{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
+  .chip{white-space:nowrap}
+  .grid{overflow:visible;grid-template-columns:repeat(2,minmax(0,1fr));padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+  .card{min-height:58px;padding:8px}
+  .card .tx b{font-size:13px}
+  .stage{height:200px;padding-bottom:42px}
+  .tube{height:120px}
+  .now{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:#0b0b14}
+}
+@media (hover:none){.kbdhint{display:none}}
+
+h3{font:600 12px/1 Unbounded,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:var(--mute);margin:20px 0 10px}
+h3:first-child{margin-top:0}
+.muted{color:var(--mute);font-size:13px}
+
+/* ---------- stage ---------- */
+.stage{position:relative;height:330px;border-radius:22px;overflow:hidden;background:#040407;border:1px solid var(--line);display:flex;align-items:flex-end;justify-content:space-evenly;padding:0 20px 46px;isolation:isolate}
+.stage .amb{position:absolute;inset:0;z-index:-1;transition:background .15s}
+.stage .floor{position:absolute;left:0;right:0;bottom:0;height:70px;background:linear-gradient(180deg,rgba(255,255,255,.02),rgba(0,0,0,.6));border-top:1px solid rgba(255,255,255,.04);z-index:-1}
+.stk{position:relative;display:flex;flex-direction:column;align-items:center;gap:8px}
+.tube{width:18px;height:230px;border-radius:10px;background:#1a1a24;position:relative}
+.tube::after{content:"";position:absolute;inset:3px 5px auto 5px;height:60%;border-radius:8px;background:linear-gradient(180deg,rgba(255,255,255,.55),rgba(255,255,255,0));opacity:.35}
+.tube.off{background:#1a1a24!important;box-shadow:none!important}
+.stk .cap{width:24px;height:12px;border-radius:5px;background:#22222e;border:1px solid #333344}
+.stk .lab{position:absolute;bottom:-38px;white-space:nowrap;font-size:12px;color:var(--mute);text-align:center;line-height:1.25}
+.stk .lab b{display:block;color:var(--ink);font-weight:700}
+
+/* ---------- slots ---------- */
+.slot{border:1px solid var(--line);background:var(--panel);border-radius:var(--r);padding:12px;margin-top:10px}
+.slot.sel{border-color:var(--acc)}
+.slot .top{display:flex;align-items:center;gap:8px}
+.dot{width:10px;height:10px;border-radius:50%;background:#444;flex:none}
+.dot.ok{background:var(--acc);box-shadow:0 0 10px var(--acc)}
+.dot.wait{background:#ffc04d;animation:blink 1s infinite}
+@keyframes blink{50%{opacity:.3}}
+.slot input.nm{background:transparent;border:0;font-weight:700;width:100%;padding:2px 4px;border-radius:6px}
+.slot input.nm:focus{outline:1px solid var(--line2)}
+.slot .st{font-size:12px;color:var(--mute);margin:4px 0 8px 18px}
+.slot .act{display:flex;gap:6px;flex-wrap:wrap}
+.sb{background:var(--panel2);border:1px solid var(--line2);border-radius:10px;padding:6px 10px;font-size:13px;min-height:34px}
+.sb:hover{border-color:var(--acc)}
+.sb.prim{background:var(--acc);color:#04221b;border-color:var(--acc);font-weight:700}
+.sb.danger:hover{border-color:var(--warn);color:#ffc9d3}
+.slot select{background:var(--panel2);border:1px solid var(--line2);border-radius:10px;padding:5px 8px;font-size:13px;min-height:34px}
+.note{margin-top:14px;padding:12px;border-radius:14px;background:#11111c;border:1px dashed var(--line2);font-size:13px;color:var(--mute)}
+.note b{color:var(--ink)}
+.alert{display:none;margin:0 0 12px;padding:12px;border-radius:14px;background:#2a1420;color:#ffc9d6;font-size:13px}
+
+/* ---------- library ---------- */
+.lib{display:flex;flex-direction:column;padding:0;min-height:0}
+.now{display:flex;align-items:center;gap:14px;padding:16px 18px;border-bottom:1px solid var(--line);background:radial-gradient(120% 140% at 0% 0%,#14142a,#08080e 60%)}
+.now .sw2{display:flex;gap:6px}
+.now .sw2 i{width:14px;height:46px;border-radius:8px;background:#222}
+.now .tt{flex:1}
+.now .tt small{display:block;color:var(--mute);font-size:12px;letter-spacing:.08em;text-transform:uppercase}
+.now .tt div{font:700 22px/1.15 Unbounded,sans-serif}
+.nbtn{width:44px;height:44px;border-radius:14px;background:var(--panel2);border:1px solid var(--line2);font-size:18px}
+.nbtn:hover{border-color:var(--acc)}
+.filters{padding:12px 18px 0;display:flex;flex-direction:column;gap:10px}
+.search{display:flex;gap:10px;align-items:center}
+.search input{flex:1;background:var(--panel);border:1px solid var(--line2);border-radius:12px;padding:10px 14px;min-height:42px}
+.search input:focus{outline:2px solid var(--acc);outline-offset:1px}
+.count{color:var(--mute);font-size:13px;white-space:nowrap}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{background:var(--panel);border:1px solid var(--line2);border-radius:99px;padding:5px 12px;font-size:13px;color:var(--mute)}
+.chip:hover{color:var(--ink)}
+.chip.on{background:var(--ink);color:#0a0a12;border-color:var(--ink);font-weight:700}
+.chip em{font-style:normal;opacity:.6;margin-left:4px;font-size:12px}
+.grid{flex:1;overflow:auto;padding:14px 18px 24px;display:grid;grid-template-columns:repeat(auto-fill,minmax(178px,1fr));gap:10px;align-content:start}
+.card{position:relative;display:flex;gap:10px;align-items:center;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 10px 10px 12px;min-height:62px;transition:border-color .12s,transform .12s}
+.card:hover{border-color:var(--line2);transform:translateY(-1px)}
+.card.on{border-color:var(--acc);background:#0f1a19;box-shadow:0 0 0 1px var(--acc) inset}
+.card .pv{display:flex;gap:4px;flex:none}
+.card .pv i{width:9px;height:34px;border-radius:6px;background:#222}
+.card .tx{flex:1;line-height:1.25}
+.card .tx b{display:block;font-weight:700;font-size:14px}
+.card .tx small{color:var(--dim);font-size:11.5px}
+.card .star{position:absolute;top:4px;right:6px;background:none;border:0;color:#3a3a52;font-size:15px;padding:2px 4px;line-height:1}
+.card .star.f{color:#ffd34d}
+.card .del{position:absolute;bottom:4px;right:6px;background:none;border:0;color:#5d5b78;font-size:12px}
+.card .del:hover{color:var(--warn)}
+.card .tg{position:absolute;top:-7px;left:10px;display:flex;gap:3px}
+.card .tg span{font-size:10px;font-weight:800;background:var(--acc);color:#04221b;border-radius:6px;padding:0 5px}
+.card .fl{font-size:11px;margin-left:2px}
+.empty{grid-column:1/-1;color:var(--mute);padding:30px;text-align:center}
+
+/* ---------- right ---------- */
+.seg{display:flex;background:var(--panel);border:1px solid var(--line2);border-radius:12px;padding:3px}
+.seg button{flex:1;background:none;border:0;border-radius:9px;padding:7px 6px;font-size:13px;color:var(--mute)}
+.seg button.on{background:var(--ink);color:#0a0a12;font-weight:700}
+.ctl{margin:12px 0}
+.ctl label{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);margin-bottom:4px}
+.ctl label output{color:var(--ink);font-weight:700}
+input[type=range]{width:100%;accent-color:var(--acc);height:22px}
+.colors{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.cbox{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11px;color:var(--mute)}
+input[type=color]{width:54px;height:40px;border:1px solid var(--line2);border-radius:12px;background:var(--panel);padding:3px;cursor:pointer}
+.sws{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.sws button{width:24px;height:24px;border-radius:8px;border:1px solid rgba(255,255,255,.15)}
+.tog{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel);margin:8px 0;font-size:14px}
+.tog small{display:block;color:var(--dim);font-size:12px}
+.sw{position:relative;width:42px;height:24px;flex:none}
+.sw input{opacity:0;width:0;height:0;position:absolute}
+.sw span{position:absolute;inset:0;border-radius:99px;background:#2a2a3c;transition:.15s}
+.sw span::after{content:"";position:absolute;width:18px;height:18px;left:3px;top:3px;border-radius:50%;background:#bbb;transition:.15s}
+.sw input:checked+span{background:var(--acc)}
+.sw input:checked+span::after{left:21px;background:#04221b}
+.sw input:focus-visible+span{outline:2px solid var(--acc);outline-offset:2px}
+details{border:1px solid var(--line);border-radius:14px;background:var(--panel);margin:10px 0;padding:0 12px}
+details summary{cursor:pointer;padding:12px 0;font-weight:700;list-style:none;display:flex;justify-content:space-between}
+details summary::after{content:"＋";color:var(--mute)}
+details[open] summary::after{content:"－"}
+details[open]{padding-bottom:12px}
+.row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.inp{background:var(--panel2);border:1px solid var(--line2);border-radius:10px;padding:7px 10px;min-height:36px;width:100%}
+select.inp{width:100%}
+.big{font:700 22px Unbounded,sans-serif;min-width:80px;text-align:center}
+.log{font:12px/1.45 ui-monospace,Consolas,monospace;color:var(--mute);max-height:140px;overflow:auto;white-space:pre-wrap;background:#0a0a10;border-radius:10px;padding:8px;margin-top:8px}
+.cpal{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0}
+.cpal input[type=color]{width:38px;height:34px;border-radius:10px}
+.kbd{font:11px ui-monospace,monospace;border:1px solid var(--line2);border-radius:5px;padding:0 5px;color:var(--mute)}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(30px);opacity:0;background:var(--ink);color:#0a0a12;font-weight:700;padding:10px 18px;border-radius:12px;transition:.2s;pointer-events:none;z-index:9}
+.toast.show{opacity:1;transform:translateX(-50%)}
+@media (prefers-reduced-motion:reduce){.card{transition:none}}
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+  <div class="logo"><b><i></i><i></i></b>Світло Дует<span>пульт для LED-палок</span></div>
+  <span class="pill" id="conPill">0 / 2 підключено</span>
+  <div class="hsp"></div>
+  <button class="hbtn" id="hRand" title="Випадкова анімація (R)">🎲 Випадкова</button>
+  <button class="hbtn" id="hStop" title="Зупинити, лишити поточний колір (Пробіл)">⏸ Пауза</button>
+  <button class="hbtn" id="hOn">⏻ Увімк.</button>
+  <button class="hbtn" id="hOff">⭘ Вимк.</button>
+</header>
+
+<div class="main">
+<!-- ===== LEFT: sticks ===== -->
+<aside class="col left">
+  <div class="alert" id="noBt">Цей браузер не бачить Bluetooth. Запусти програму файлом <b>«Запустити Світло Дует.bat»</b> (він відкриває Chrome або Edge) і перевір, що Bluetooth на ПК увімкнений.</div>
+  <div class="stage" id="stage"><div class="amb" id="amb"></div><div class="floor"></div></div>
+  <div style="height:8px"></div>
+  <div id="slots"></div>
+  <div class="row" style="margin-top:10px">
+    <button class="sb" id="addSlot">+ Ще одна палка</button>
+    <button class="sb" id="swap">⇄ Поміняти місцями</button>
+    <button class="sb" id="reconAll" title="Підключитися до палок, які вже дозволяли раніше">↻ Перепідключити</button>
+  </div>
+  <div class="note" id="howTo">
+    <b>Як підключити:</b> увімкни палки й закрий Magic Lantern на телефоні (палка тримає лише одне з'єднання). Палки мають бути додані в Windows: <b>Параметри → Пристрої → Bluetooth → Додати пристрій → MELK-OC21…</b>. Програма підключає їх сама, або тисни «Підключити». Щоб зрозуміти, яка з них яка, тисни «Блимнути».
+  </div>
+</aside>
+
+<!-- ===== CENTER: library ===== -->
+<section class="col lib">
+  <div class="now">
+    <div class="sw2" id="nowSw"></div>
+    <div class="tt"><small id="nowCat">Нічого не грає</small><div id="nowName">Вибери анімацію</div></div>
+    <button class="nbtn" id="prev" title="Попередня (←)">◀</button>
+    <button class="nbtn" id="next" title="Наступна (→)">▶</button>
+  </div>
+  <div class="filters">
+    <div class="search"><input id="q" placeholder="Пошук: вогонь, поліція, веселка, мій колір…" autocomplete="off"><span class="count" id="count"></span></div>
+    <div class="chips" id="cats"></div>
+  </div>
+  <div class="grid" id="grid"></div>
+</section>
+
+<!-- ===== RIGHT: controls ===== -->
+<aside class="col right">
+  <h3>Куди застосовувати</h3>
+  <div class="seg" id="target"></div>
+  <label class="tog"><span>Синхронно<small>обидві палки світять однаково</small></span><span class="sw"><input type="checkbox" id="sync"><span></span></span></label>
+
+  <h3>Рух і світло</h3>
+  <div class="ctl"><label for="speed">Швидкість <output id="speedO"></output></label><input type="range" id="speed" min="10" max="400" step="5"></div>
+  <div class="ctl"><label for="bri">Яскравість <output id="briO"></output></label><input type="range" id="bri" min="2" max="100"></div>
+
+  <h3>Мої кольори</h3>
+  <div class="colors">
+    <div class="cbox"><input type="color" id="c1">Основний</div>
+    <div class="cbox"><input type="color" id="c2">Другий</div>
+    <button class="sb" id="swapC" title="Поміняти кольори">⇄</button>
+    <button class="sb prim" id="fill">Залити кольором</button>
+  </div>
+  <div class="sws" id="sws"></div>
+  <p class="muted" style="margin:8px 0 0">Ці кольори використовують анімації з розділу «Мій колір». Клік по квадратику ставить основний колір, з Shift — другий.</p>
+
+  <h3>Автоматика</h3>
+  <label class="tog"><span>Авто-мікс<small>сама міняє анімацію з поточного списку</small></span><span class="sw"><input type="checkbox" id="auto"><span></span></span></label>
+  <div class="ctl"><label for="autoSec">Міняти кожні <output id="autoO"></output></label><input type="range" id="autoSec" min="5" max="180" step="5"></div>
+  <label class="tog"><span>🎵 Під музику<small>яскравість стрибає від звуку з мікрофона</small></span><span class="sw"><input type="checkbox" id="music"><span></span></span></label>
+  <div class="ctl"><label for="sens">Чутливість <output id="sensO"></output></label><input type="range" id="sens" min="20" max="300" step="5"></div>
+
+  <details id="builder">
+    <summary>🎨 Конструктор своєї анімації</summary>
+    <div class="ctl"><label for="bName">Назва</label><input class="inp" id="bName" placeholder="Наприклад: Мій неон"></div>
+    <label class="muted">Кольори (до 7)</label>
+    <div class="cpal" id="bPal"></div>
+    <div class="ctl"><label for="bPat">Рух</label><select class="inp" id="bPat"></select></div>
+    <div class="ctl"><label for="bSpd">Темп <output id="bSpdO"></output></label><input type="range" id="bSpd" min="10" max="400" step="5" value="100"></div>
+    <div class="ctl"><label for="bOff">Зсув між палками <output id="bOffO"></output></label><input type="range" id="bOff" min="0" max="100" value="50"></div>
+    <div class="row"><button class="sb" id="bTry">▶ Спробувати</button><button class="sb prim" id="bSave">Зберегти у «Мої»</button></div>
+  </details>
+
+  <details>
+    <summary>⚙ Режими контролера</summary>
+    <p class="muted">Зашиті в палку ефекти. Їх рахує сама палка, тому вони плавні навіть без комп'ютера.</p>
+    <div class="row"><button class="sb" id="mPrev">◀</button><span class="big" id="mNum">0x87</span><button class="sb" id="mNext">▶</button><button class="sb prim" id="mSend">Увімкнути</button></div>
+    <p class="muted" id="mName" style="margin:6px 0"></p>
+    <div class="ctl"><label for="mspd">Швидкість режиму</label><input type="range" id="mspd" min="0" max="100" value="60"></div>
+  </details>
+
+  <details>
+    <summary>🧪 Для експериментів</summary>
+    <div class="ctl"><label for="rate">Частота відправки <output id="rateO"></output></label><input type="range" id="rate" min="20" max="200" step="5"></div>
+    <p class="muted" style="margin-top:-6px">Менше = плавніше. Якщо палка «підвисає», збільш.</p>
+    <label class="tog"><span>Гамма-корекція<small>плавніші переходи на темних тонах</small></span><span class="sw"><input type="checkbox" id="gamma"><span></span></span></label>
+    <div class="ctl"><label for="raw">Сира команда (hex) для вибраних палок</label><div class="row"><input class="inp" id="raw" value="7e 07 05 03 ff 00 00 10 ef" style="flex:1;width:auto"><button class="sb" id="rawSend">→</button></div></div>
+    <label class="muted">Журнал</label>
+    <div class="log" id="log"></div>
+  </details>
+  <p class="muted kbdhint" style="margin-top:14px">Клавіші: <span class="kbd">←</span> <span class="kbd">→</span> анімації, <span class="kbd">Пробіл</span> пауза, <span class="kbd">R</span> випадкова, <span class="kbd">F</span> в улюблені.</p>
+</aside>
+</div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+/* =====================================================================
+   УТИЛІТИ
+   ===================================================================== */
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store={
+  get(k,d){try{const v=localStorage.getItem('duo.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},
+  set(k,v){try{localStorage.setItem('duo.'+k,JSON.stringify(v))}catch(e){}}
+};
+const clamp=(x,a=0,b=1)=>x<a?a:x>b?b:x;
+const fract=x=>x-Math.floor(x);
+const rnd=k=>fract(Math.sin(k*12.9898+78.233)*43758.5453);
+const noise=x=>{const i=Math.floor(x),f=x-i,u=f*f*(3-2*f);return rnd(i)*(1-u)+rnd(i+1)*u};
+const hex2=h=>[1,3,5].map(i=>parseInt(h.substr(i,2),16));
+const toHex=c=>'#'+c.map(v=>Math.round(clamp(v,0,255)).toString(16).padStart(2,'0')).join('');
+const mix=(a,b,k)=>[a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k,a[2]+(b[2]-a[2])*k];
+const sc=(c,k)=>[c[0]*k,c[1]*k,c[2]*k];
+const mx=(a,b)=>[Math.max(a[0],b[0]),Math.max(a[1],b[1]),Math.max(a[2],b[2])];
+const hsv=(h,s=1,v=1)=>{h=fract(h);const f=n=>{const k=(n+h*6)%6;return v-v*s*Math.max(0,Math.min(k,4-k,1))};return [f(5)*255,f(3)*255,f(1)*255]};
+const BLACK=[0,0,0],WHITE=[255,255,255];
+const PI=Math.PI,TAU=PI*2,sin=Math.sin,cos=Math.cos,floor=Math.floor;
+const palAt=(p,x)=>{x=fract(x)*p.length;const i=floor(x);return mix(p[i],p[(i+1)%p.length],x-i)};
+const palStep=(p,x)=>p[((floor(x)%p.length)+p.length)%p.length];
+const palLin=(p,k)=>{k=clamp(k)*(p.length-1);const i=Math.min(p.length-2,floor(k));return mix(p[i],p[i+1],k-i)};
+const heartK=p=>p<.1?p/.1:p<.2?1-(p-.1)/.1*.65:p<.3?.35+(p-.2)/.1*.65:Math.max(.04,1-(p-.3)*1.6);
+
+/* =====================================================================
+   ПАЛІТРИ
+   ===================================================================== */
+const PALH={
+  'Вогонь':['#ff1a00','#ff6a00','#ffc400'],
+  'Океан':['#0022ff','#0090ff','#00ffd5'],
+  'Ліс':['#0b8a00','#5cff2e','#c8ff6e'],
+  'Захід':['#ff004c','#ff6a00','#ffc46b','#8a00ff'],
+  'Неон':['#ff00e6','#00f0ff','#b6ff00'],
+  'Цукерки':['#ff6ec7','#a26bff','#6ee0ff'],
+  'Україна':['#0046ff','#ffd200'],
+  'Лід':['#ffffff','#9ae8ff','#2a7bff'],
+  'Лава':['#ff0000','#ff3c00','#800000'],
+  'Вейпорвейв':['#ff71ce','#01cdfe','#05ffa1','#b967ff'],
+  'Галактика':['#2b00ff','#8a00ff','#ff00c8'],
+  'Токсик':['#7cff00','#00ff6a','#eaff00'],
+  'Золото':['#ffb300','#ffe08a','#ff8000'],
+  'Кіберпанк':['#ff003c','#00fff0','#fcee09'],
+  'Ягоди':['#ff0055','#a1005a','#ff4da6'],
+  "М'ята":['#00ffb3','#a6ffe6','#00c2ff'],
+  'RGB':['#ff0000','#00ff00','#0000ff'],
+  'Веселка':['#ff0000','#ff8000','#ffff00','#00ff00','#00ffff','#0000ff','#ff00ff']
+};
+const PAL={};for(const k in PALH)PAL[k]=PALH[k].map(hex2);
+
+/* =====================================================================
+   ГЕНЕРАТОРИ РУХУ  (p = палітра, s = темп, o = зсув між палками)
+   ===================================================================== */
+const PAT={
+  flow:   ['Потік',   (p,s=1,o=.35)=>(t,i)=>palAt(p,t*.15*s+i*o)],
+  jump:   ['Стрибок', (p,s=1,o=.5)=>(t,i)=>palStep(p,floor(t*1.2*s+i*o*2))],
+  pulse:  ['Пульс',   (p,s=1,o=.5)=>(t,i)=>{const x=t*.6*s+i*o;return sc(palStep(p,floor(x)),sin(fract(x)*PI)**2)}],
+  breathe:['Дихання', (p,s=1,o=.5)=>(t,i)=>{const x=t*.22*s+i*o;return sc(palStep(p,floor(x)),.03+.97*sin(fract(x)*PI)**2)}],
+  drift:  ['Дрейф',   (p,s=1,o=.5)=>(t,i)=>sc(palAt(p,noise(t*.25*s+i*o*20)*2),.5+.5*noise(t*.7*s+i*9+50))],
+  sparkle:['Іскри',   (p,s=1,o=.5)=>(t,i)=>{const q=floor(t*10*s);return rnd(q*7.1+i*131)>.8?palStep(p,q+i):sc(palAt(p,t*.05*s+i*o),.22)}],
+  comet:  ['Комета',  (p,s=1,o=.5)=>(t,i)=>{const x=t*.8*s+i*o;return sc(palStep(p,floor(x)),(1-fract(x))**3)}],
+  wave:   ['Хвиля',   (p,s=1,o=.5)=>(t,i)=>sc(palAt(p,t*.05*s),(1+sin(t*2*s-i*o*TAU))/2)],
+  strobe: ['Стробо ⚡',(p,s=1,o=.5)=>(t,i)=>{const x=t*8*s+i*o;return fract(x)<.3?palStep(p,floor(x/6)+i):BLACK}],
+  glitch: ['Глітч',   (p,s=1,o=.5)=>(t,i)=>{const q=floor(t*7*s);const r=rnd(q*3.1+i*99*o);return r>.93?WHITE:r>.6?palStep(p,floor(rnd(q+i)*p.length)):palStep(p,floor(t*.4*s))}],
+  chase:  ['Наздоганялки',(p,s=1,o=.5)=>(t,i)=>palAt(p,(t-i*o*4)*.15*s)]
+};
+
+/* =====================================================================
+   БІБЛІОТЕКА АНІМАЦІЙ   f(t, i, n, P) -> [r,g,b]
+   t – час (з урахуванням швидкості), i – номер палки, n – скільки палок,
+   P.c1/P.c2 – мої кольори, P.T – реальні секунди від старту анімації
+   ===================================================================== */
+const FX=[];const FXBY={};
+const add=(n,cat,f,o={})=>{const e={n,cat,f,...o};FX.push(e);FXBY[n]=e};
+const SOSP=(()=>{const a=[];const on=n=>{for(let j=0;j<n;j++)a.push(1);a.push(0)};[...'...---...'].forEach((ch,ix)=>{on(ch==='.'?1:3);if(ix===2||ix===5)a.push(0,0)});a.push(0,0,0,0,0,0);return a})();
+const GAR=['#ff0000','#00ff30','#0040ff','#ffc000','#ff00c0'].map(hex2);
+const ARC=['#ff004d','#ffa300','#ffec27','#00e436','#29adff','#83769c','#ff77a8'].map(hex2);
+
+/* --- Мій колір --- */
+const M='Мій колір';
+add('Дихання',M,(t,i,n,P)=>sc(P.c1,.04+.96*((1-cos(t*1.3+i*.4))/2)**1.6));
+add('Дихання двома кольорами',M,(t,i,n,P)=>{const x=t*.22;const c=(floor(x)+i)%2?P.c2:P.c1;return sc(c,.03+.97*sin(fract(x)*PI)**2)});
+add('Серцебиття',M,(t,i,n,P)=>sc(P.c1,heartK((t+i*.15)%1.2)));
+add('Свічка мого кольору',M,(t,i,n,P)=>sc(P.c1,clamp(.72+.28*noise(t*6+i*9)-(noise(t*25+i*3)>.82?.25:0))));
+add('Перелив між двома',M,(t,i,n,P)=>mix(P.c1,P.c2,(1+sin(t*.8+i*PI))/2));
+add('Мерехтіння',M,(t,i,n,P)=>rnd(floor(t*14)+i*77)>.5?P.c1:sc(P.c1,.2));
+add('Стробо мого кольору',M,(t,i,n,P)=>fract(t*8)<.3?P.c1:BLACK,{fl:1});
+add('Хвиля між палками',M,(t,i,n,P)=>sc(P.c1,(1+sin(t*2-i*PI))/2));
+add('Комета мого кольору',M,(t,i,n,P)=>sc(P.c1,(1-fract(t*.8+i*.5))**3));
+add('Колір + білі іскри',M,(t,i,n,P)=>rnd(floor(t*10)*3+i)>.88?WHITE:P.c1);
+add('Два кольори, обмін',M,(t,i,n,P)=>{const k=clamp((sin(t*.8)*1.6+1)/2);return i%2?mix(P.c2,P.c1,k):mix(P.c1,P.c2,k)});
+add('Тиха пульсація',M,(t,i,n,P)=>sc(P.c1,.55+.45*sin(t*2+i)));
+add('Перетікання моїх кольорів',M,(t,i,n,P)=>{const x=t*.3;const s=floor(x),p=x-s;const a=s%2?P.c2:P.c1,b=s%2?P.c1:P.c2;return mix(a,b,clamp(p*3-i*1.2))});
+add('Іскри мого кольору',M,(t,i,n,P)=>{const q=floor(t*9);return rnd(q*5.7+i*33)>.78?P.c1:sc(P.c2,.12)});
+
+/* --- Спокійні --- */
+const C='Спокійні';
+add('Веселка',C,(t,i,n)=>hsv(t*.08+i/n*.5));
+add('Веселка навпроти',C,(t,i)=>hsv(t*.08+i*.5));
+add('Веселка разом',C,t=>hsv(t*.08));
+add('Повільна веселка',C,(t,i)=>hsv(t*.02+i*.1));
+add('Швидка веселка',C,(t,i)=>hsv(t*.5+i*.15));
+add('Хамелеон',C,(t,i)=>hsv(noise(t*.15+i*7)*1.4));
+add('Пастель',C,(t,i)=>hsv(t*.05+i*.3,.45,1));
+add('Кольорова терапія',C,(t,i)=>hsv(t*.012+i*.05,.9,.9));
+add('Гіпноз',C,(t,i)=>mix([140,0,255],[0,230,255],(1+sin(t*.9+i*PI))/2));
+add('Лава-лампа',C,(t,i)=>palAt(['#ff2a00','#ff00a0','#7a00ff','#ff6a00'].map(hex2),noise(t*.2+i*11)*2));
+add('Медитація 4-7-8',C,(t,i,n,P)=>{const p=P.T%19;const k=p<4?p/4:p<11?1:1-(p-11)/8;return sc([110,120,255],.04+.96*k*k)},{rt:1});
+add('Місячне світло',C,(t,i)=>sc([140,160,255],.3+.2*noise(t*.5+i*5)));
+add('Тепле світло',C,(t,i)=>sc([255,140,50],.88+.12*noise(t*.8+i)));
+add('Бузковий туман',C,(t,i)=>mix([120,60,255],[255,120,220],noise(t*.3+i*4)));
+
+/* --- Природа --- */
+const N='Природа';
+add('Вогнище',N,(t,i)=>{const k=noise(t*9+i*50)*.55+noise(t*23+i*13)*.45;return sc(mix([255,20,0],[255,170,20],k),.3+.7*k)});
+add('Свічка',N,(t,i)=>sc([255,120,25],clamp(.7+.3*noise(t*6+i*9)-(noise(t*25+i*3)>.82?.25:0))));
+add('Гроза',N,(t,i)=>{const r=t*.9,s=floor(r),p=r-s;let c=sc([10,20,70],.25+.2*noise(t*.7+i*3));if(rnd(s*1.7)>.45){const q=p-rnd(s+3)*.5-i*.03*rnd(s);if((q>0&&q<.05)||(q>.09&&q<.13)||(q>.2&&q<.23&&rnd(s+9)>.5))c=sc([230,235,255],rnd(s*5+i)>.25?1:.45)}return c},{fl:1});
+add('Світлячки',N,(t,i)=>{let c=[0,6,2];for(let j=0;j<2;j++){const x=t*.45+i*.37+j*.61,s=floor(x),p=x-s;if(rnd(s*13+i*7+j*31)>.45)c=mx(c,sc([170,255,20],Math.max(0,sin(p*PI))**6))}return c});
+add('Полярне сяйво',N,(t,i)=>hsv(.33+.22*sin(t*.3+i*1.7),.9,.35+.65*noise(t*.6+i*4)));
+add('Під водою',N,(t,i)=>{const c=mix([0,40,180],[0,200,220],noise(t*.8+i*9));return mix(c,[200,255,255],noise(t*3+i*21)**4*.6)});
+add('Океанська хвиля',N,(t,i)=>{const x=(1-cos(t*.9-i*1.2))/2;let c=mix([0,20,120],[0,140,255],x);if(x>.9)c=mix(c,WHITE,(x-.9)/.1*.7);return c});
+add('Вулкан',N,(t,i)=>{const b=[120+80*noise(t*2+i),8,0];const s=floor(t*.5+i*.2),p=fract(t*.5+i*.2);return rnd(s)>.5&&p<.4?mix(b,[255,170,0],1-p/.4):b});
+add('Зорепад',N,(t,i)=>{const x=t*.8+i*.43,s=floor(x),p=x-s;let c=[2,2,14];if(rnd(s*11+i)>.55)c=mix(c,[220,230,255],Math.max(0,1-p*4)**2);return c});
+add('Ранок у лісі',N,(t,i)=>sc(palAt(['#1a7a00','#7ad100','#e8ff7a','#2fbf40'].map(hex2),noise(t*.25+i*6)*1.5),.6+.4*noise(t*.9+i)));
+add('Сонячні зайчики',N,(t,i)=>mix([255,150,40],[255,255,210],noise(t*2+i*8)**3));
+add('Осінь',N,(t,i)=>palAt(['#ff5a00','#ffb000','#a02000','#ff8030'].map(hex2),noise(t*.3+i*5)*2));
+add('Квітковий луг',N,(t,i)=>palAt(['#ff4fa3','#ffe14d','#b06bff','#ff8a3d'].map(hex2),noise(t*.3+i*8)*2));
+add('Світанок (10 хв)',N,(t,i,n,P)=>{const k=Math.min(1,P.T/600);return [255*Math.min(1,k*2),200*Math.max(0,k*1.4-.3),120*Math.max(0,k-.6)]},{rt:1});
+add('Захід сонця (5 хв)',N,(t,i,n,P)=>palLin([[255,210,120],[255,110,20],[200,20,40],[60,0,70],[0,0,0]],P.T/300),{rt:1});
+add('Сон: згасання 30 хв',N,(t,i,n,P)=>{const k=1-Math.min(1,P.T/1800);return sc([255,120,40],k*k)},{rt:1});
+add('Дощ за вікном',N,(t,i)=>{let c=sc([20,40,90],.5+.2*noise(t+i*3));const x=t*3+i*.5;if(rnd(floor(x)*2.3+i)>.5)c=mix(c,[120,170,255],(1-fract(x))**4);return c});
+
+/* --- Вечірка --- */
+const V='Вечірка';
+add('Клуб 128 BPM',V,(t,i)=>{const b=t*128/60,s=floor(b);return sc(palStep(PAL['Неон'],floor(s/4)+i),.12+.88*(1-fract(b))**2)});
+add('Хіп-хоп 90 BPM',V,(t,i)=>{const b=t*1.5,s=floor(b);return sc(palStep(['#ff0055','#ffb300','#8a00ff'].map(hex2),floor(s/2)+i),(s%2?1:.45)*(1-fract(b))**1.5)});
+add('Хаус: кожен удар новий колір',V,(t,i)=>{const b=t*2.1,s=floor(b);return sc(hsv(rnd(s)+i*.15),.1+.9*(1-fract(b))**2)});
+add('Дабстеп-вобл',V,(t,i)=>{const s=floor(t*.5);const w=(1+sin(t*TAU*(s%2?6:3)))/2;return sc(palAt(['#7a00ff','#00f0ff'].map(hex2),t*.2+i*.5),.1+.9*w)});
+add('Рейв',V,(t,i)=>{const s=floor(t*10);return fract(t*10)<.5?hsv(rnd(s*7+i*3)):BLACK},{fl:1});
+add('Диско-куля',V,(t,i)=>{const s=floor(t*6);return rnd(s*5+i*17)>.75?WHITE:hsv(rnd(floor(t*1.5))+i*.3,1,.6)});
+add('Лазерне шоу',V,(t,i)=>{const s=floor(t*12);return fract(t*12)<.6?((s+i)%2?[0,255,40]:[255,0,200]):BLACK},{fl:1});
+add('Дроп',V,(t,i)=>{const p=t%12;if(p<8){const on=fract(t*(2+p*2))<.3;return on?sc(WHITE,.3+.7*p/8):BLACK}return sc(hsv(t*.5+i*.5),Math.sqrt(1-(p-8)/4))},{fl:1});
+add('Кислота',V,(t,i)=>hsv(noise(t*1.5+i*4)*3));
+add('Неонова вивіска',V,(t,i)=>{const c=palStep(PAL['Кіберпанк'],i);return rnd(floor(t*20)+i*91)>.93||noise(t*1.3+i*7)<.12?sc(c,.06):c});
+add('Стробоскоп білий',V,t=>fract(t*10)<.25?WHITE:BLACK,{fl:1});
+add('Стробо RGB',V,(t,i)=>{const s=floor(t*10);return fract(t*10)<.35?palStep(PAL.RGB,s+i):BLACK},{fl:1});
+add('Конфеті',V,(t,i)=>{const q=floor(t*8);return hsv(rnd(q*1.1+i*7),.9,rnd(q*2.2+i)>.3?1:.15)});
+add('Бас-удар',V,(t,i,n,P)=>{const b=t*2,p=fract(b);return sc(mix(P.c1,WHITE,(1-p)**8),.08+.92*(1-p)**3)});
+add('Підсвітка танцполу',V,(t,i)=>{const s=floor(t*1.2);return mix(hsv(rnd(s+i*5)),hsv(rnd(s+1+i*5)),clamp(fract(t*1.2)*4-3))});
+
+/* --- Між палками --- */
+const D='Між палками';
+add('Пінг-понг',D,(t,i)=>floor(t*1.5)%2===i%2?hsv(t*.05):BLACK);
+add('Тенніс',D,(t,i)=>{const x=t*.7,s=floor(x),p=x-s,at=s%2;if(p>.94&&i%2===at)return WHITE;return sc([200,255,0],i%2===at?p*p:(1-p)**2)});
+add('Сварка',D,(t,i)=>{const r=3+(t%8)*.6;const x=t*r;const who=floor(x)%2;return i%2===who?sc([255,0,0],(1-fract(x))**3):sc([255,60,0],.04)},{fl:1});
+add('Інь-Ян',D,(t,i)=>{const k=(1+sin(t*1.2))/2;return sc(WHITE,i%2?k:1-k)});
+add('Доповнюючі кольори',D,(t,i)=>hsv(t*.05+(i%2)*.5));
+add('Перекличка',D,(t,i)=>{const p=fract(t*.5),s=floor(t*.5);const on=i%2?(p>.5&&p<.75):(p<.25);return on?hsv(rnd(s)):sc(hsv(rnd(s)),.04)});
+add('Естафета',D,(t,i,n)=>{const s=floor(t),o=s%n;return o===i?sc(hsv(s*.13),1-fract(t)*.6):sc(hsv((s-1)*.13),.08)});
+add('Тяжіння',D,(t,i)=>{const d=(1+cos(t*.4))/4;return hsv(t*.03+(i%2?d:-d))});
+add('Колір перетікає',D,(t,i)=>{const x=t*.35,s=floor(x),p=x-s;return mix(palStep(PAL['Веселка'],s),palStep(PAL['Веселка'],s+1),clamp(p*3-i*1.2))});
+add('Наздоганялки',D,(t,i)=>hsv((t-i*1.5)*.12));
+add('Відлуння',D,(t,i)=>{const x=t*.7-i*.25;const s=floor(x);return sc(hsv(rnd(s)),(1-fract(x))**4*(i?.6:1))});
+add('Маятник',D,(t,i)=>{const k=(1+sin(t*1.6))/2;const v=i%2?k:1-k;return sc(hsv(.55+.35*k),v**2)});
+add('Вогонь і лід',D,(t,i)=>{const sw=clamp((sin(t*.5)*2+1)/2);const f=sc(mix([255,30,0],[255,150,0],noise(t*8+i*7)),.6+.4*noise(t*12+i));const ic=mix([0,120,255],[200,240,255],noise(t*2+i*3));return i%2?mix(ic,f,sw):mix(f,ic,sw)});
+add('День і ніч',D,(t,i)=>{const k=(1+sin(t*.4+i*PI))/2;return mix([10,10,60],[255,210,120],k)});
+
+/* --- Сигнали --- */
+const SG='Сигнали';
+add('Поліція',SG,(t,i)=>(floor(t*4)%2^i%2)?[255,0,0]:[0,0,255],{fl:1});
+add('Поліція: подвійні спалахи',SG,(t,i)=>{const p=fract(t*1.6+i*.5);const on=p<.07||(p>.12&&p<.19)||(p>.24&&p<.31);return on?(i%2?[0,40,255]:[255,0,0]):BLACK},{fl:1});
+add('Швидка допомога',SG,(t,i)=>{const s=floor(t*6);return fract(t*6)<.55?((s+i)%2?[255,0,0]:WHITE):BLACK},{fl:1});
+add('Пожежна',SG,(t,i)=>{const x=t*4+i*.5;return fract(x)<.6?(floor(x)%2?[255,0,0]:[255,120,0]):BLACK},{fl:1});
+add('Маяк',SG,(t,i)=>sc([255,240,210],Math.max(0,cos((t*.6-i*.5)*TAU))**14));
+add('SOS (морзе)',SG,t=>SOSP[floor(t*5)%SOSP.length]?[255,30,20]:BLACK);
+add('Аварійка',SG,t=>fract(t*1.4)<.5?[255,110,0]:BLACK);
+add('Сирена',SG,(t,i)=>sc([255,0,0],(1+sin(t*6+i*PI))/2));
+
+/* --- Свята --- */
+const H='Свята';
+add('Новорічна гірлянда',H,(t,i)=>sc(palStep(GAR,floor(t*1.5)+i*2),.75+.25*sin(t*3+i)));
+add('Різдвяні вогні',H,(t,i)=>{const b=(floor(t/3)+i)%2?[255,0,0]:[0,200,30];return rnd(floor(t*9)*3.3+i*17)>.86?[255,240,200]:sc(b,.7+.3*noise(t*2+i*5))});
+add('Хеллоуїн',H,(t,i)=>sc(mix([255,90,0],[120,0,255],noise(t*.6+i*7)),noise(t*12+i*3)>.85?.2:1));
+add('День народження',H,(t,i)=>{const x=t*3+i*.5;return rnd(floor(t*12)+i*5)>.9?WHITE:sc(hsv(rnd(floor(x)*5+i),.55),.35+.65*(1-fract(x))**.7)});
+add('Україна',H,(t,i)=>sc(i%2?[255,200,0]:[0,70,255],.6+.4*sin(t*2-i*1.3)));
+add('Феєрверк',H,(t,i)=>{const x=t*.6+i*.5,s=floor(x),p=x-s;if(rnd(s*1.9+i*5)<.2)return BLACK;const k=p<.04?p/.04:(1-(p-.04)/.96)**2.2;let c=sc(hsv(rnd(s*3.7+i*11),1-.6*Math.max(0,1-p*6)),k);if(p>.25&&p<.8&&rnd(floor(t*25)*1.3+i)>.7)c=mix(c,[255,230,180],.6*k+.2);return c});
+add('День закоханих',H,(t,i)=>sc(mix([255,0,40],[255,90,160],(1+sin(t*.5))/2),heartK((t+i*.2)%1.2)));
+add('Великдень',H,(t,i)=>palAt(['#ffd1ec','#c6f7ff','#fff2a8','#d6c6ff'].map(hex2),t*.06+i*.5));
+
+/* --- Атмосфера --- */
+const A='Атмосфера';
+add('Телевізор у темряві',A,(t,i)=>{const s=floor(t*1.1);return sc(hsv(.5+rnd(s)*.2,rnd(s+1)*.5,.35+.65*rnd(s+2)),.85+.15*noise(t*20+i*3))});
+add('Неонова лампа вмикається',A,(t,i)=>{const p=(t+i*.7)%7;const c=[255,20,150];if(p<1.6)return rnd(floor(t*16)+i*9)>.5?c:sc(c,.05);return sc(c,.92+.08*sin(t*50))});
+add('Зламана лампа',A,(t,i)=>{const c=[255,190,120],q=floor(t*10);return (noise(t*.5+i*4)>.6&&rnd(q*1.7+i*3)>.5)||rnd(q*2.3+i*7)>.95?sc(c,.06):c});
+add('Реактор',A,(t,i)=>mix(sc([30,255,60],.35+.3*noise(t*3+i)),[220,255,220],sin(t*2.5+i*.6)**8*.8));
+add('Матриця',A,(t,i)=>{let c=sc([0,255,70],.12+.1*noise(t*2+i*6));const x=t*1.7+i*.37,p=fract(x);if(rnd(floor(x)*5.3+i)>.35)c=mix(c,p<.08?[200,255,210]:[0,255,90],(1-p)**3);return c});
+add('Туманність',A,(t,i)=>sc(palAt(PAL['Галактика'],noise(t*.2+i*5)*2),.35+.65*noise(t*.5+i*13)));
+add('Чорна діра',A,(t,i)=>{const p=(t+i*.3)%8;return p>7.7?sc([255,240,255],(8-p)/.3):sc([140,0,255],(1-p/7.7)**2)});
+add('Годинник-веселка',A,(t,i)=>{const d=new Date();return hsv((d.getSeconds()+d.getMilliseconds()/1000)/60+i*.5)},{rt:1});
+add('Пульсар',A,(t,i)=>mix([20,0,60],[200,220,255],(1-fract(t*1.4+i*.5))**8));
+add('Хоррор',A,(t,i)=>{const s=floor(t*.7),p=fract(t*.7);if(rnd(s*2.1)>.55&&p<.08)return rnd(floor(t*30))>.4?WHITE:BLACK;return sc([90,0,0],.25+.35*noise(t*1.3+i*4))},{fl:1});
+add('Кіберпанк-місто',A,(t,i)=>rnd(floor(t*14)+i*51)>.96?WHITE:sc(palAt(PAL['Кіберпанк'],noise(t*.4+i*3)*2),.55+.45*noise(t*1.1+i*8)));
+add('Ретро-аркада',A,(t,i)=>palStep(ARC,floor(t*4)*3+i*2));
+add('Космічний корабель',A,(t,i)=>{const k=(1+sin(t*1.5+i))/2;let c=mix([0,30,120],[0,180,255],k);if(fract(t*.5+i*.5)<.05)c=[255,40,40];return c});
+add('Привид',A,(t,i)=>sc([170,255,230],Math.max(0,noise(t*.6+i*9)-.35)*1.6));
+add('Підводний човен',A,(t,i)=>{const p=fract(t*.3);return mix(sc([0,30,80],.4),[255,0,0],p<.5?sin(p*2*PI)**2*.8:0)});
+
+/* --- Палітри: кожна палітра × кілька рухів --- */
+const PN='Палітри';
+for(const name in PAL){
+  for(const k of ['flow','pulse','drift','sparkle'])add(`${name} · ${PAT[k][0]}`,PN,PAT[k][1](PAL[name]),{pal:name});
+}
+['Вогонь','Неон','Кіберпанк','Україна','Вейпорвейв','Веселка','RGB','Захід','Галактика'].forEach(name=>{
+  for(const k of ['jump','comet','chase'])add(`${name} · ${PAT[k][0]}`,PN,PAT[k][1](PAL[name]),{pal:name});
+});
+const BASE_COUNT=FX.length;
+
+/* --- мої збережені --- */
+let customs=store.get('customs',[]);
+function buildCustom(c){const p=c.pal.map(hex2);return {n:c.name,cat:'Мої',custom:1,f:PAT[c.pat][1](p,c.spd/100,c.off/100)}}
+function rebuildCustoms(){
+  FX.length=BASE_COUNT;for(const k in FXBY)if(FXBY[k].custom)delete FXBY[k];
+  customs.forEach(c=>{if(!PAT[c.pat])return;const e=buildCustom(c);FX.push(e);FXBY[e.n]=e});
+}
+rebuildCustoms();
+
+/* =====================================================================
+   СТАН
+   ===================================================================== */
+const S={
+  speed:store.get('speed',100),bri:store.get('bri',100),rate:store.get('rate',30),
+  c1:hex2(store.get('c1','#8b00ff')),c2:hex2(store.get('c2','#00e5ff')),
+  sync:store.get('sync',false),gamma:store.get('gamma',true),target:'all',
+  auto:false,autoSec:store.get('autoSec',30),music:false,sens:store.get('sens',100),
+  favs:new Set(store.get('favs',[])),cat:store.get('cat','Усі'),q:''
+};
+const SERV=[[0xfff0,0xfff3],[0xffe0,0xffe1],[0xffd5,0xffd9]];
+const names=store.get('names',{});
+const lastFx=store.get('lastFx',[]);
+const orders=store.get('orders',[]);
+const slots=[];
+function mkSlot(k){return {k,dev:null,ch:null,ok:false,state:'off',fx:lastFx[k]||null,prevFx:null,stat:null,hw:false,color:[0,0,0],pending:null,q:[],lastSent:'',lastT:0,busy:false,order:orders[k]||'RGB',manual:false,retry:0,flash:0,errs:0,noResp:false}}
+slots.push(mkSlot(0),mkSlot(1));
+let simT=0,lastNow=performance.now(),fxStart=performance.now(),lastMix=performance.now();
+
+const logEl=$('#log');
+const log=t=>{logEl.textContent=(new Date().toLocaleTimeString()+'  '+t+'\n'+logEl.textContent).slice(0,5000)};
+const hexStr=a=>a.map(b=>b.toString(16).padStart(2,'0')).join(' ');
+let toastT;function toast(m){const e=$('#toast');e.textContent=m;e.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>e.classList.remove('show'),1800)}
+
+/* =====================================================================
+   BLUETOOTH
+   ===================================================================== */
+const hasBt=!!navigator.bluetooth;
+// міст Windows є тільки тоді, коли сторінку віддає SvitloBridge.exe на localhost
+const viaHttp=/^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+const isIOS=/iPhone|iPad|iPod/.test(navigator.userAgent);
+if(!viaHttp){
+  $('#howTo').innerHTML=isIOS
+    ?'<b>Як підключити:</b> закрий Magic Lantern (палка тримає лише одне з\'єднання). Натисни «Підключити» біля <b>Палки 1</b>, вибери її у списку, потім те саме для <b>Палки 2</b>. «Блимнути» показує, яка з них яка. Не блокуй екран: анімації рахує телефон.'
+    :'<b>Як підключити:</b> закрий Magic Lantern (палка тримає лише одне з\'єднання). Натисни «Підключити» біля <b>Палки 1</b>, вибери її у списку, потім те саме для <b>Палки 2</b>. «Блимнути» показує, яка з них яка.';
+  if(isIOS)$('#noBt').innerHTML='Safari на iPhone не вміє Bluetooth. Відкрий цю сторінку в безкоштовному браузері <b>Bluefy</b> (є в App Store).';
+}
+if(!hasBt&&!viaHttp)$('#noBt').style.display='block';
+// не даємо екрану телефона згаснути, поки грають анімації
+let wakeLock=null;
+async function keepAwake(){try{if(navigator.wakeLock&&!wakeLock){wakeLock=await navigator.wakeLock.request('screen');wakeLock.addEventListener('release',()=>{wakeLock=null})}}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&slots.some(s=>s.ok))keepAwake()});
+
+/* ---- Міст через Windows (launch.ps1): пише в палки напряму через Bluetooth Windows ---- */
+let BRIDGE=false,bdevs=[],bBusy=false,lastPing=0;
+const PWR_ON=[0x7e,0x07,0x04,0xff,0x00,0x01,0x02,0x01,0xef],BRI100=[0x7e,0x04,0x01,100,0x01,0xff,0x02,0x01,0xef];
+async function initBridge(){
+  if(!viaHttp)return;
+  try{const r=await fetch('/api/devices');bdevs=await r.json();BRIDGE=true;$('#noBt').style.display='none';log('Працюю через Bluetooth Windows. Знайдено палок: '+bdevs.length);autoAssign(true)}
+  catch(e){log('Міст Windows недоступний: '+e.message);return}
+  // поки не всі палки на місці, перевіряємо кожні 4 с: міст сам допідключає їх
+  setInterval(async()=>{
+    if(slots.every(s=>s.ok||s.manual))return;
+    try{const n=await (await fetch('/api/devices')).json();if(n.length!==bdevs.length){bdevs=n;log('Знайдено палок: '+n.length);autoAssign(false)}}catch(e){}
+  },4000);
+}
+function bAttach(s,d){
+  s.bi=d.i;s.dev={id:d.addr,name:d.name};s.ch=true;s.ok=true;s.state=d.ok?'ok':'wait';s.manual=false;s.lastSent='';s.errs=0;
+  s.q.push(PWR_ON,BRI100);
+  const map=store.get('slotDev',[]);map[s.k]=d.addr;store.set('slotDev',map);
+  renderSlots();
+}
+const freeB=()=>bdevs.filter(d=>!slots.some(o=>o.bi===d.i));
+function autoAssign(first){
+  const map=store.get('slotDev',[]);
+  slots.forEach((s,k)=>{if(s.ok||s.manual)return;const f=freeB();const d=f.find(x=>x.addr===map[k])||f[0];if(d)bAttach(s,d)});
+  if(!bdevs.length&&first){slots.forEach(s=>{if(!s.ok)s.state='wait'});renderSlots();log('Шукаю палки… переконайся, що вони ввімкнені')}
+}
+async function bridgeConnect(s){
+  s.state='wait';renderSlots();
+  if(!freeB().length){try{bdevs=await (await fetch('/api/rescan')).json()}catch(e){}}
+  const f=freeB();
+  if(!f.length){s.state='off';renderSlots();toast('Вільних палок не знайдено. Додай їх у Параметри → Bluetooth');return}
+  bAttach(s,f[0]);toast(slotName(s)+' підключена');
+}
+function pumpBridge(now){
+  if(bBusy)return;const lines=[];
+  for(const s of slots){
+    if(!s.ok||s.bi==null)continue;let b=null;
+    if(s.q.length)b=s.q.shift();
+    else if(s.pending&&now-s.lastT>=Math.min(S.rate,40)){b=s.pending;s.lastSent=s.pendingKey;s.pending=null}
+    if(b){lines.push(s.bi+' '+b.map(x=>x.toString(16).padStart(2,'0')).join(''));s.lastT=now}
+  }
+  if(!lines.length){if(now-lastPing>5000){lastPing=now;fetch('/api/ping').catch(()=>{})}return}
+  bBusy=true;lastPing=now;
+  fetch('/api/w',{method:'POST',body:lines.join('\n')}).then(r=>r.text()).then(t=>{
+    t.split('\n').forEach(l=>{const [i,ok]=l.split(' ');const s=slots.find(x=>x.bi==i);if(!s)return;
+      if(ok==='1'){s.errs=0;if(s.state!=='ok'){s.state='ok';renderSlots()}}
+      else{s.lastSent='';if(++s.errs===5){s.state='wait';renderSlots();log(slotName(s)+': палка не відповідає, перевір, що вона ввімкнена')}}});
+  }).catch(e=>{if(!bBusy.warned){log('Міст недоступний: '+e.message)}}).finally(()=>{bBusy=false});
+}
+const slotName=s=>s.dev&&names[s.dev.id]?names[s.dev.id]:s.dev?(s.dev.name||'Палка'):`Палка ${s.k+1}`;
+
+async function connectSlot(s){
+  if(BRIDGE){bridgeConnect(s);return}
+  if(!hasBt){$('#noBt').style.display='block';toast('Bluetooth недоступний у цьому вікні');return}
+  try{
+    const dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:SERV.map(x=>x[0])});
+    const other=slots.find(o=>o!==s&&o.dev&&o.dev.id===dev.id);
+    if(other){toast('Ця палка вже підключена як '+slotName(other));return}
+    await attach(s,dev);
+  }catch(e){if(e.name!=='NotFoundError')log('Помилка: '+e.message);s.state=s.ok?'ok':'off';renderSlots()}
+}
+async function attach(s,dev){
+  s.dev=dev;s.manual=false;s.state='wait';renderSlots();
+  if(!dev._duo){dev._duo=1;dev.addEventListener('gattserverdisconnected',()=>onDisc(dev))}
+  log('Підключаюсь до '+(dev.name||'пристрою'));
+  const gatt=await dev.gatt.connect();let ch=null;
+  for(const [sv,c] of SERV){try{ch=await (await gatt.getPrimaryService(sv)).getCharacteristic(c);log('Сервіс 0x'+sv.toString(16)+' знайдено');break}catch(_){}}
+  if(!ch){log('Не знайшов відомого сервісу у '+(dev.name||'пристрою'));try{gatt.disconnect()}catch(_){}s.state='off';s.dev=null;renderSlots();toast('Це не схоже на LED-палку');return}
+  s.ch=ch;s.noResp=!!(ch.properties&&ch.properties.writeWithoutResponse);s.ok=true;s.state='ok';s.retry=0;s.lastSent='';s.errs=0;
+  s.q.push([0x7e,0x07,0x04,0xff,0x00,0x01,0x02,0x01,0xef]);
+  s.q.push([0x7e,0x04,0x01,100,0x01,0xff,0x02,0x01,0xef]);
+  const known=store.get('known',[]);if(!known.includes(dev.id)){known.push(dev.id);store.set('known',known)}
+  const map=store.get('slotDev',[]);map[s.k]=dev.id;store.set('slotDev',map);
+  renderSlots();toast(slotName(s)+' підключена');keepAwake();
+}
+function onDisc(dev){
+  const s=slots.find(x=>x.dev===dev);if(!s)return;
+  s.ok=false;s.busy=false;
+  if(s.manual){s.state='off';renderSlots();return}
+  s.state='wait';renderSlots();log(slotName(s)+' відключилась, пробую ще раз…');
+  if(s.retry++<6)setTimeout(()=>{if(s.dev===dev&&!s.ok&&!s.manual)attach(s,dev).catch(e=>{log('Не вийшло: '+e.message);onDisc(dev)})},1200*s.retry);
+  else{s.state='off';renderSlots();log(slotName(s)+': не вдалося перепідключити')}
+}
+function disconnectSlot(s){s.manual=true;try{s.dev&&s.dev.gatt&&s.dev.gatt.disconnect()}catch(_){}s.bi=null;s.ok=false;s.state='off';s.dev=null;s.ch=null;renderSlots()}
+async function reconnectKnown(){
+  if(BRIDGE){try{bdevs=await (await fetch('/api/rescan')).json()}catch(e){}autoAssign();return}
+  if(!hasBt||!navigator.bluetooth.getDevices){toast('Автоперепідключення недоступне, підключи вручну');return}
+  const devs=await navigator.bluetooth.getDevices();const map=store.get('slotDev',[]);
+  if(!devs.length){toast('Збережених палок ще немає');return}
+  for(const s of slots){
+    if(s.ok)continue;
+    const d=devs.find(x=>x.id===map[s.k])||devs.find(x=>!slots.some(o=>o.dev&&o.dev.id===x.id));
+    if(!d)continue;
+    try{await attach(s,d)}catch(e){log('Не вдалося до '+(d.name||'палки')+': '+e.message+'. Увімкни палку і спробуй ще.');s.state='off';s.dev=null;renderSlots()}
+  }
+}
+
+function orderRGB(s,r,g,b){const m={R:r,G:g,B:b};return [...s.order].map(k=>m[k])}
+const gam=v=>S.gamma?255*Math.pow(v/255,1.8):v;
+function queueColor(s,c){
+  if(!s.ok)return;
+  const r=Math.round(gam(c[0])),g=Math.round(gam(c[1])),b=Math.round(gam(c[2]));
+  const cmd=[0x7e,0x07,0x05,0x03,...orderRGB(s,r,g,b),0x10,0xef];
+  const key=cmd.join();if(key===s.lastSent){s.pending=null;return}
+  s.pending=cmd;s.pendingKey=key;
+}
+async function write(s,bytes){
+  s.busy=true;s.lastT=performance.now();
+  try{const v=new Uint8Array(bytes);if(s.noResp&&s.ch.writeValueWithoutResponse)await s.ch.writeValueWithoutResponse(v);else await s.ch.writeValue(v)}
+  catch(e){if(s.errs++%25===0)log(slotName(s)+': не надіслалось ('+e.message+')');s.lastSent=''}
+  finally{s.busy=false}
+}
+function pump(now){
+  if(BRIDGE){pumpBridge(now);return}
+  for(const s of slots){
+    if(!s.ok||s.busy||!s.ch)continue;
+    if(s.q.length){write(s,s.q.shift());continue}
+    if(s.pending&&now-s.lastT>=S.rate){const b=s.pending;s.lastSent=s.pendingKey;s.pending=null;write(s,b)}
+  }
+}
+const targets=()=>S.target==='all'?slots:[slots[+S.target]].filter(Boolean);
+const cmdTo=(list,b)=>list.forEach(s=>{if(s.ok)s.q.push(b)});
+
+/* =====================================================================
+   МУЗИКА
+   ===================================================================== */
+let an=null,abuf=null,lvl=1,peak=.02,mstream=null;
+async function startMusic(){
+  try{
+    mstream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+    const ac=new AudioContext();const src=ac.createMediaStreamSource(mstream);an=ac.createAnalyser();an.fftSize=1024;src.connect(an);abuf=new Float32Array(an.fftSize);
+    toast('Слухаю музику');return true;
+  }catch(e){toast('Немає доступу до мікрофона');log('Мікрофон: '+e.message);return false}
+}
+function stopMusic(){if(mstream)mstream.getTracks().forEach(t=>t.stop());an=null;mstream=null}
+function musicLevel(){
+  if(!an)return 1;an.getFloatTimeDomainData(abuf);let q=0;for(let j=0;j<abuf.length;j++)q+=abuf[j]*abuf[j];
+  const rms=Math.sqrt(q/abuf.length);peak=Math.max(rms,peak*.997,.004);
+  const tgt=clamp(Math.pow(rms/peak,1.6)*S.sens/100);lvl=tgt>lvl?tgt:lvl*.86+tgt*.14;return .06+.94*lvl;
+}
+
+/* =====================================================================
+   ГОЛОВНИЙ ЦИКЛ
+   ===================================================================== */
+function frame(){
+  const now=performance.now();const dt=Math.min(.25,(now-lastNow)/1000);lastNow=now;simT+=dt*S.speed/100;
+  const P={c1:S.c1,c2:S.c2,T:(now-fxStart)/1000};
+  const ml=S.music?musicLevel():1;
+  const n=slots.length;
+  slots.forEach((s,k)=>{
+    let c=null;
+    if(now<s.flash)c=floor(now/160)%2?WHITE:BLACK;
+    else if(s.fx&&FXBY[s.fx]){try{c=FXBY[s.fx].f(simT,S.sync?0:k,S.sync?1:n,P)}catch(e){c=BLACK}}
+    else if(s.stat)c=s.stat;
+    if(!c){s.color=null;return}
+    const kk=(now<s.flash?1:S.bri/100*ml);
+    c=[clamp(c[0]*kk,0,255),clamp(c[1]*kk,0,255),clamp(c[2]*kk,0,255)];
+    s.color=c;queueColor(s,c);
+  });
+  pump(now);
+  if(S.auto&&now-lastMix>S.autoSec*1000){lastMix=now;randomFx(true)}
+}
+// Таймер у воркері, щоб анімації не гальмували, коли вікно згорнуте
+(function(){
+  let started=false;const fallback=()=>{if(started)return;started=true;setInterval(frame,16)};
+  try{
+    const w=new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),16)'],{type:'text/javascript'})));
+    w.onmessage=()=>{started=true;frame()};w.onerror=()=>{started=false;fallback()};
+    setTimeout(()=>{if(!started)fallback()},600);
+  }catch(e){fallback()}
+})();
+
+/* =====================================================================
+   ІНТЕРФЕЙС: сцена й палки
+   ===================================================================== */
+function renderStage(){
+  const st=$('#stage');st.querySelectorAll('.stk').forEach(e=>e.remove());
+  slots.forEach((s,k)=>{
+    const d=document.createElement('div');d.className='stk';
+    d.innerHTML=`<div class="cap"></div><div class="tube" id="tube${k}"></div><div class="lab"><b>${esc(slotName(s))}</b><span id="tlab${k}"></span></div>`;
+    st.appendChild(d);
+  });
+}
+function paintStage(){
+  const amb=[];
+  slots.forEach((s,k)=>{
+    const t=$('#tube'+k);if(!t)return;const c=s.color;
+    if(!c){t.classList.add('off');$('#tlab'+k).textContent=s.hw?'режим палки':'—';return}
+    t.classList.remove('off');
+    const r=c[0]|0,g=c[1]|0,b=c[2]|0,col=`rgb(${r},${g},${b})`;
+    t.style.background=`linear-gradient(180deg,${col},rgba(${r},${g},${b},.85))`;
+    t.style.boxShadow=`0 0 18px 4px rgba(${r},${g},${b},.9),0 0 70px 24px rgba(${r},${g},${b},.35)`;
+    const x=((k+.5)/slots.length*100).toFixed(1);
+    amb.push(`radial-gradient(60% 75% at ${x}% 62%,rgba(${r},${g},${b},.28),transparent 70%)`);
+    const lab=$('#tlab'+k);const txt=s.fx||'колір';if(lab.textContent!==txt)lab.textContent=txt;
+  });
+  $('#amb').style.background=amb.join(',')||'none';
+}
+function renderSlots(){
+  $('#slots').innerHTML=slots.map((s,k)=>{
+    const st=s.state==='ok'?'підключено':s.state==='wait'?'підключаюсь…':'не підключено';
+    return `<div class="slot ${S.target==String(k)?'sel':''}">
+      <div class="top"><span class="dot ${s.state==='ok'?'ok':s.state==='wait'?'wait':''}"></span>
+      <input class="nm" data-name="${k}" value="${esc(slotName(s))}" ${s.dev?'':'disabled'} aria-label="Назва палки"></div>
+      <div class="st">${st}${s.dev&&s.dev.name?' · '+esc(s.dev.name):''}</div>
+      <div class="act">
+        ${s.dev?`<button class="sb danger" data-dis="${k}">Від'єднати</button>`:`<button class="sb prim" data-con="${k}">Підключити</button>`}
+        <button class="sb" data-flash="${k}">Блимнути</button>
+        <select data-ord="${k}" title="Порядок кольорів: якщо червоний світить зеленим, зміни">${['RGB','RBG','GRB','GBR','BRG','BGR'].map(o=>`<option ${o===s.order?'selected':''}>${o}</option>`).join('')}</select>
+        ${k>1?`<button class="sb danger" data-rm="${k}" title="Прибрати слот">✕</button>`:''}
+      </div></div>`}).join('');
+  const ok=slots.filter(s=>s.ok).length;const p=$('#conPill');p.textContent=`${ok} / ${slots.length} підключено`;p.classList.toggle('ok',ok>0&&ok===slots.length);
+  renderTarget();renderStage();
+}
+$('#slots').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+  if(d.con!=null)connectSlot(slots[+d.con]);
+  if(d.dis!=null)disconnectSlot(slots[+d.dis]);
+  if(d.flash!=null){slots[+d.flash].flash=performance.now()+1300}
+  if(d.rm!=null){const s=slots[+d.rm];disconnectSlot(s);slots.splice(+d.rm,1);slots.forEach((x,i)=>x.k=i);if(+S.target>=slots.length)S.target='all';renderSlots();renderLib()}
+});
+$('#slots').addEventListener('change',e=>{
+  const d=e.target.dataset;
+  if(d.ord!=null){slots[+d.ord].order=e.target.value;slots[+d.ord].lastSent='';store.set('orders',slots.map(s=>s.order))}
+  if(d.name!=null){const s=slots[+d.name];if(s.dev){names[s.dev.id]=e.target.value.trim()||s.dev.name;store.set('names',names);renderStage()}}
+});
+$('#addSlot').onclick=()=>{if(slots.length>=6){toast('Максимум 6 палок');return}slots.push(mkSlot(slots.length));slots[slots.length-1].fx=slots[0].fx;renderSlots()};
+$('#swap').onclick=()=>{if(slots.length<2)return;const a=slots[0];slots[0]=slots[1];slots[1]=a;slots.forEach((x,i)=>x.k=i);const map=store.get('slotDev',[]);[map[0],map[1]]=[map[1],map[0]];store.set('slotDev',map);renderSlots();toast('Палки помінялися місцями')};
+$('#reconAll').onclick=reconnectKnown;
+
+/* =====================================================================
+   ІНТЕРФЕЙС: бібліотека
+   ===================================================================== */
+const CATS=['Усі','★ Улюблені','Мої',M,C,N,V,D,SG,H,A,PN];
+let view=[];
+function filtered(){
+  const q=S.q.toLowerCase().trim();
+  return FX.filter(f=>{
+    if(S.cat==='★ Улюблені'&&!S.favs.has(f.n))return false;
+    else if(S.cat!=='Усі'&&S.cat!=='★ Улюблені'&&f.cat!==S.cat)return false;
+    return !q||f.n.toLowerCase().includes(q)||f.cat.toLowerCase().includes(q);
+  });
+}
+function renderCats(){
+  const cnt=c=>c==='Усі'?FX.length:c==='★ Улюблені'?FX.filter(f=>S.favs.has(f.n)).length:FX.filter(f=>f.cat===c).length;
+  $('#cats').innerHTML=CATS.map(c=>`<button class="chip ${c===S.cat?'on':''}" data-cat="${esc(c)}">${esc(c)}<em>${cnt(c)}</em></button>`).join('');
+}
+const io=new IntersectionObserver(es=>es.forEach(e=>e.target._vis=e.isIntersecting),{root:$('#grid')});
+function renderLib(){
+  view=filtered();
+  const g=$('#grid');
+  g.innerHTML=view.length?view.map(f=>{
+    const tags=slots.map((s,k)=>s.fx===f.n?`<span>${k+1}</span>`:'').join('');
+    return `<div class="card ${tags?'on':''}" tabindex="0" role="button" data-fx="${esc(f.n)}">
+      ${tags?`<div class="tg">${tags}</div>`:''}
+      <div class="pv"><i></i><i></i></div>
+      <div class="tx"><b>${esc(f.n)}${f.fl?'<span class="fl" title="Різкі спалахи">⚡</span>':''}</b><small>${esc(f.cat)}${f.rt?' · реальний час':''}</small></div>
+      <button class="star ${S.favs.has(f.n)?'f':''}" data-star="${esc(f.n)}" title="В улюблені" aria-label="В улюблені">★</button>
+      ${f.custom?`<button class="del" data-del="${esc(f.n)}" title="Видалити">видалити</button>`:''}
+    </div>`}).join(''):`<div class="empty">Нічого не знайдено${S.cat==='★ Улюблені'?'. Тисни ★ на анімаціях, щоб додати їх сюди.':S.cat==='Мої'?'. Створи свою в «Конструкторі» праворуч.':''}</div>`;
+  $('#count').textContent=view.length+' анімацій';
+  g.querySelectorAll('.card').forEach(c=>{c._f=FXBY[c.dataset.fx];c._i=c.querySelectorAll('.pv i');io.observe(c)});
+  renderCats();renderNow();
+}
+$('#grid').addEventListener('click',e=>{
+  const st=e.target.closest('[data-star]');if(st){toggleFav(st.dataset.star);return}
+  const dl=e.target.closest('[data-del]');if(dl){customs=customs.filter(c=>c.name!==dl.dataset.del);store.set('customs',customs);rebuildCustoms();slots.forEach(s=>{if(s.fx&&!FXBY[s.fx])s.fx='Веселка'});renderLib();return}
+  const c=e.target.closest('.card');if(c)applyFx(c.dataset.fx);
+});
+$('#grid').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList.contains('card'))applyFx(e.target.dataset.fx)});
+$('#cats').addEventListener('click',e=>{const b=e.target.closest('[data-cat]');if(!b)return;S.cat=b.dataset.cat;store.set('cat',S.cat);renderLib();$('#grid').scrollTop=0});
+$('#q').addEventListener('input',e=>{S.q=e.target.value;renderLib()});
+function toggleFav(n){S.favs.has(n)?S.favs.delete(n):S.favs.add(n);store.set('favs',[...S.favs]);renderLib()}
+
+function applyFx(name,quiet){
+  if(!FXBY[name])return;
+  targets().forEach(s=>{s.fx=name;s.stat=null;s.hw=false});
+  fxStart=performance.now();lastMix=fxStart;
+  store.set('lastFx',slots.map(s=>s.fx));
+  renderLib();
+  if(!quiet){const c=[...$('#grid').querySelectorAll('.card')].find(x=>x.dataset.fx===name);c&&c.scrollIntoView({block:'nearest'})}
+}
+function curName(){const t=targets()[0];return t&&t.fx}
+function step(d){
+  if(!view.length)return;const i=view.findIndex(f=>f.n===curName());
+  applyFx(view[((i<0?(d>0?-1:0):i)+d+view.length)%view.length].n);
+}
+function randomFx(quiet){if(!view.length)return;let f;let g=0;do{f=view[floor(Math.random()*view.length)]}while(f.n===curName()&&view.length>1&&g++<10);applyFx(f.n,quiet)}
+$('#prev').onclick=()=>step(-1);$('#next').onclick=()=>step(1);$('#hRand').onclick=()=>randomFx();
+function renderNow(){
+  const n=curName();const f=n&&FXBY[n];
+  $('#nowName').textContent=f?f.n:(targets()[0]&&targets()[0].stat?'Статичний колір':'Вибери анімацію');
+  $('#nowCat').textContent=f?f.cat+(S.target==='all'?' · всі палки':' · палка '+(+S.target+1)):'Нічого не грає';
+  const sw=$('#nowSw');if(sw.children.length!==slots.length)sw.innerHTML=slots.map(()=>'<i></i>').join('');
+}
+
+/* живі мініатюри у картках + сцена */
+let lastPv=0;
+function uiLoop(now){
+  requestAnimationFrame(uiLoop);
+  paintStage();
+  const nowSw=$('#nowSw').children;slots.forEach((s,k)=>{const e=nowSw[k];if(!e)return;const c=s.color;if(c){const col=`rgb(${c[0]|0},${c[1]|0},${c[2]|0})`;e.style.background=col;e.style.boxShadow=`0 0 14px ${col}`}else{e.style.background='#222';e.style.boxShadow='none'}});
+  if(now-lastPv<45)return;lastPv=now;
+  const P={c1:S.c1,c2:S.c2,T:(performance.now()-fxStart)/1000};
+  $('#grid').querySelectorAll('.card').forEach(c=>{
+    if(!c._vis||!c._f)return;
+    for(let j=0;j<2;j++){let col;try{col=c._f.f(simT,j,2,P)}catch(e){col=BLACK}const r=clamp(col[0],0,255)|0,g=clamp(col[1],0,255)|0,b=clamp(col[2],0,255)|0;c._i[j].style.background=`rgb(${r},${g},${b})`;c._i[j].style.boxShadow=(r+g+b)>60?`0 0 8px rgba(${r},${g},${b},.8)`:'none'}
+  });
+}
+requestAnimationFrame(uiLoop);
+
+/* =====================================================================
+   ІНТЕРФЕЙС: керування праворуч
+   ===================================================================== */
+function renderTarget(){
+  const opts=[['all','Усі палки'],...slots.map((s,k)=>[String(k),'Палка '+(k+1)])];
+  $('#target').innerHTML=opts.map(([v,l])=>`<button class="${S.target===v?'on':''}" data-t="${v}">${l}</button>`).join('');
+}
+$('#target').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(!b)return;S.target=b.dataset.t;renderSlots();renderLib()});
+function bindRange(id,key,fmt,after){
+  const el=$('#'+id),o=$('#'+id+'O');el.value=S[key];const show=()=>o&&(o.textContent=fmt(+el.value));show();
+  el.addEventListener('input',()=>{S[key]=+el.value;show();store.set(key,S[key]);after&&after()});
+}
+bindRange('speed','speed',v=>(v/100).toFixed(2).replace(/\.?0+$/,'')+'×');
+bindRange('bri','bri',v=>v+'%');
+bindRange('rate','rate',v=>v+' мс');
+bindRange('autoSec','autoSec',v=>v+' с');
+bindRange('sens','sens',v=>v+'%');
+const sy=$('#sync');sy.checked=S.sync;sy.onchange=()=>{S.sync=sy.checked;store.set('sync',S.sync)};
+const ga=$('#gamma');ga.checked=S.gamma;ga.onchange=()=>{S.gamma=ga.checked;store.set('gamma',S.gamma);slots.forEach(s=>s.lastSent='')};
+$('#auto').onchange=e=>{S.auto=e.target.checked;lastMix=performance.now();toast(S.auto?'Авто-мікс увімкнено':'Авто-мікс вимкнено')};
+$('#music').onchange=async e=>{if(e.target.checked){S.music=await startMusic();e.target.checked=S.music}else{S.music=false;stopMusic()}};
+
+const c1=$('#c1'),c2=$('#c2');c1.value=toHex(S.c1);c2.value=toHex(S.c2);
+c1.oninput=()=>{S.c1=hex2(c1.value);store.set('c1',c1.value)};
+c2.oninput=()=>{S.c2=hex2(c2.value);store.set('c2',c2.value)};
+$('#swapC').onclick=()=>{[S.c1,S.c2]=[S.c2,S.c1];c1.value=toHex(S.c1);c2.value=toHex(S.c2);store.set('c1',c1.value);store.set('c2',c2.value)};
+$('#fill').onclick=()=>{targets().forEach(s=>{s.fx=null;s.stat=S.c1.slice();s.hw=false});renderLib()};
+const SW=['#ff0000','#ff4000','#ff9000','#ffd000','#a0ff00','#00ff40','#00ffb0','#00e5ff','#0080ff','#2020ff','#8b00ff','#d000ff','#ff00b0','#ff3070','#ffffff','#ffb070'];
+$('#sws').innerHTML=SW.map(h=>`<button style="background:${h}" data-sw="${h}" title="${h}" aria-label="Колір ${h}"></button>`).join('');
+$('#sws').addEventListener('click',e=>{const h=e.target.dataset.sw;if(!h)return;if(e.shiftKey){S.c2=hex2(h);c2.value=h;store.set('c2',h)}else{S.c1=hex2(h);c1.value=h;store.set('c1',h)}});
+
+function pauseAll(){
+  const list=targets();const any=list.some(s=>s.fx);
+  if(any)list.forEach(s=>{if(s.fx){s.prevFx=s.fx;s.stat=s.color?s.color.map(v=>v*100/Math.max(1,S.bri)):BLACK;s.fx=null}});
+  else list.forEach(s=>{if(s.prevFx){s.fx=s.prevFx;s.stat=null}});
+  $('#hStop').textContent=any?'▶ Продовжити':'⏸ Пауза';renderLib();
+}
+$('#hStop').onclick=pauseAll;
+$('#hOn').onclick=()=>{const l=targets();cmdTo(l,[0x7e,0x07,0x04,0xff,0x00,0x01,0x02,0x01,0xef]);l.forEach(s=>{s.hw=false;s.lastSent='';if(!s.fx&&!s.stat)s.fx=s.prevFx||'Веселка'});renderLib()};
+$('#hOff').onclick=()=>{const l=targets();l.forEach(s=>{if(s.fx)s.prevFx=s.fx;s.fx=null;s.stat=null;s.hw=false;s.pending=null});cmdTo(l,[0x7e,0x07,0x04,0x00,0x00,0x00,0x02,0x01,0xef]);renderLib()};
+
+/* режими контролера */
+const MN={0x87:'Стрибок: 3 кольори',0x88:'Стрибок: 7 кольорів',0x89:'Плавний перехід: 3 кольори',0x8a:'Плавний перехід: 7 кольорів',0x8b:'Пульс червоний',0x8c:'Пульс зелений',0x8d:'Пульс синій',0x8e:'Пульс жовтий',0x8f:'Пульс блакитний',0x90:'Пульс фіолетовий',0x91:'Пульс білий',0x92:'Червоний ↔ зелений',0x93:'Червоний ↔ синій',0x94:'Зелений ↔ синій',0x95:'Мерехтіння: 7 кольорів',0x96:'Мерехтіння червоне',0x97:'Мерехтіння зелене',0x98:'Мерехтіння синє',0x99:'Мерехтіння жовте',0x9a:'Мерехтіння блакитне',0x9b:'Мерехтіння фіолетове',0x9c:'Мерехтіння біле'};
+let mode=0x87;
+const showMode=()=>{$('#mNum').textContent='0x'+mode.toString(16).toUpperCase();$('#mName').textContent=MN[mode]?'Ймовірно: '+MN[mode]:'Невідомий номер, подивись, що зробить палка'};
+const sendMode=()=>{const l=targets();l.forEach(s=>{if(s.fx)s.prevFx=s.fx;s.fx=null;s.stat=null;s.hw=true;s.pending=null});cmdTo(l,[0x7e,0x07,0x03,mode,0x03,0xff,0xff,0x00,0xef]);log('Режим 0x'+mode.toString(16));renderLib()};
+$('#mPrev').onclick=()=>{mode=(mode+255)%256;showMode();sendMode()};
+$('#mNext').onclick=()=>{mode=(mode+1)%256;showMode();sendMode()};
+$('#mSend').onclick=sendMode;
+$('#mspd').onchange=e=>cmdTo(targets(),[0x7e,0x04,0x02,+e.target.value,0xff,0xff,0xff,0x00,0xef]);
+showMode();
+$('#rawSend').onclick=()=>{const b=$('#raw').value.trim().split(/[\s,]+/).map(x=>parseInt(x,16)).filter(x=>!isNaN(x)&&x>=0&&x<256);cmdTo(targets(),b);log('→ '+hexStr(b))};
+
+/* конструктор */
+let bPal=store.get('bPal',['#ff0080','#00e5ff','#ffd000']);
+function renderBPal(){
+  $('#bPal').innerHTML=bPal.map((h,j)=>`<input type="color" value="${h}" data-bp="${j}" aria-label="Колір ${j+1}">`).join('')+
+    (bPal.length<7?'<button class="sb" id="bAdd" title="Додати колір">+</button>':'')+(bPal.length>1?'<button class="sb" id="bRem" title="Прибрати останній">−</button>':'');
+}
+$('#bPal').addEventListener('input',e=>{const j=e.target.dataset.bp;if(j==null)return;bPal[+j]=e.target.value;store.set('bPal',bPal);if(tryOn)tryBuilder()});
+$('#bPal').addEventListener('click',e=>{if(e.target.id==='bAdd'){bPal.push(toHex(hsv(Math.random())));renderBPal()}if(e.target.id==='bRem'){bPal.pop();renderBPal()}store.set('bPal',bPal);if(tryOn)tryBuilder()});
+$('#bPat').innerHTML=Object.entries(PAT).map(([k,v])=>`<option value="${k}">${v[0]}</option>`).join('');
+const bS=$('#bSpd'),bO=$('#bOff');
+const showB=()=>{$('#bSpdO').textContent=(bS.value/100).toFixed(2).replace(/\.?0+$/,'')+'×';$('#bOffO').textContent=bO.value+'%'};
+let tryOn=false;
+const curB=()=>({name:$('#bName').value.trim()||'Моя анімація',pal:bPal.slice(),pat:$('#bPat').value,spd:+bS.value,off:+bO.value});
+function tryBuilder(){const e=buildCustom(curB());e.n='✎ Чернетка';e.cat='Мої';FXBY[e.n]=e;tryOn=true;targets().forEach(s=>{s.fx=e.n;s.stat=null;s.hw=false});renderNow()}
+[bS,bO,$('#bPat')].forEach(el=>el.addEventListener('input',()=>{showB();if(tryOn)tryBuilder()}));
+$('#bTry').onclick=tryBuilder;
+$('#bSave').onclick=()=>{
+  const c=curB();let nm=c.name,j=2;while(FXBY[nm]&&!(FXBY[nm].custom))nm=c.name+' '+j++;
+  customs=customs.filter(x=>x.name!==nm);c.name=nm;customs.push(c);store.set('customs',customs);rebuildCustoms();
+  tryOn=false;S.cat='Мої';store.set('cat','Мої');applyFx(nm);toast('Збережено: '+nm);
+};
+renderBPal();showB();
+
+/* клавіатура */
+document.addEventListener('keydown',e=>{
+  if(e.target.closest('input,select,textarea'))return;
+  if(e.key==='ArrowRight'){step(1);e.preventDefault()}
+  else if(e.key==='ArrowLeft'){step(-1);e.preventDefault()}
+  else if(e.key===' '){pauseAll();e.preventDefault()}
+  else if(e.key==='r'||e.key==='R'||e.key==='к'||e.key==='К')randomFx();
+  else if(e.key==='f'||e.key==='F'||e.key==='а'||e.key==='А'){const n=curName();if(n)toggleFav(n)}
+});
+
+/* старт */
+slots.forEach(s=>{if(s.fx&&!FXBY[s.fx])s.fx=null;if(!s.fx)s.fx='Веселка'});
+renderSlots();renderLib();
+log('Готово. Анімацій у бібліотеці: '+FX.length);
+initBridge().then(()=>{if(!BRIDGE&&hasBt&&navigator.bluetooth.getDevices&&store.get('known',[]).length)reconnectKnown().catch(()=>{})});
+</script>
+</body>
+</html>
