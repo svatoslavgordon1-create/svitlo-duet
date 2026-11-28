@@ -101,6 +101,8 @@ h3:first-child{margin-top:0}
 .slot select{background:var(--panel2);border:1px solid var(--line2);border-radius:10px;padding:5px 8px;font-size:13px;min-height:34px}
 .note{margin-top:14px;padding:12px;border-radius:14px;background:#11111c;border:1px dashed var(--line2);font-size:13px;color:var(--mute)}
 .note b{color:var(--ink)}
+.ai{border:1px solid var(--line2);border-radius:14px;padding:10px;background:linear-gradient(135deg,#141428,#0f0f18)}
+.ai textarea{resize:vertical;min-height:54px}
 .diag{white-space:pre-wrap;font:12px/1.45 ui-monospace,Consolas,monospace;color:var(--mute);background:#0a0a10;border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin-top:10px}
 .diag:empty{display:none}
 .alert{display:none;margin:0 0 12px;padding:12px;border-radius:14px;background:#2a1420;color:#ffc9d6;font-size:13px}
@@ -230,6 +232,18 @@ select.inp{width:100%}
 
 <!-- ===== RIGHT: controls ===== -->
 <aside class="col right">
+  <h3>✨ Світло за настроєм</h3>
+  <div class="ai">
+    <textarea class="inp" id="aiPrompt" rows="2" placeholder="Напиши настрій, подію чи парфум: «офігенний настрій», «дощовий вечір з чаєм», «Tobacco Vanille»"></textarea>
+    <div class="row" style="margin-top:8px"><button class="sb prim" id="aiGo">✨ Створити світло</button>
+      <label class="muted" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="aiWeb" checked> шукати в інтернеті</label></div>
+    <p class="muted" id="aiOut" style="margin:8px 0 0"></p>
+    <details id="aiKeyBox"><summary>🔑 Ключ нейромережі</summary>
+      <p class="muted">Потрібен ключ Claude API з <b>console.anthropic.com</b> (розділ API Keys, ключ починається з sk-ant-). Він зберігається лише на цьому пристрої й надсилається тільки в Anthropic. Кожен запит коштує кілька центів з балансу твого акаунта.</p>
+      <div class="row"><input class="inp" id="aiKey" type="password" autocomplete="off" placeholder="sk-ant-…" style="flex:1;width:auto"><button class="sb" id="aiKeySave">Зберегти</button></div>
+    </details>
+  </div>
+
   <h3>Куди застосовувати</h3>
   <div class="seg" id="target"></div>
   <label class="tog"><span>Синхронно<small>обидві палки світять однаково</small></span><span class="sw"><input type="checkbox" id="sync"><span></span></span></label>
@@ -1192,6 +1206,108 @@ $('#bSave').onclick=()=>{
   tryOn=false;S.cat='Мої';store.set('cat','Мої');applyFx(nm);toast('Збережено: '+nm);
 };
 renderBPal();showB();
+
+/* ---------- ✨ Світло за настроєм: Claude підбирає анімацію (з пошуком в інтернеті) ---------- */
+const AI_MOTIONS=['flow','xfade','pulse','breathe','drift','sparkle','comet','wave','updown','pendulum','mirror','twinkle','pingpong','heart','chase','jump','glitch','strobe'];
+const AI_SYSTEM=`Ти світлодизайнер для двох RGB LED-палок (кожна палка світиться одним кольором на всю довжину; палок дві, вони стоять поруч).
+Користувач описує настрій, подію, місце, фільм, пісню або парфум. Підбери світло, яке передає цей настрій.
+Якщо в запиті є назва конкретної речі (парфум, фільм, пісня, бренд, місце) і ти не впевнений у її характері, пошукай в інтернеті: для парфуму — ноти й настрій, для фільму чи пісні — атмосферу.
+Потім обов'язково виклич інструмент set_light рівно один раз.
+Рухи (motion):
+flow — кольори плавно перетікають; xfade — колір перетікає з однієї палки в іншу; pulse — пульсація; breathe — повільне дихання;
+drift — живе тихе мерехтіння; sparkle — іскри; comet — спалах і згасання; wave — хвиля між палками; updown — розгоряється й гасне, палки по черзі;
+pendulum — світло гойдається між палками; mirror — палки в протилежних кольорах; twinkle — мерехтіння; pingpong — світло перестрибує;
+heart — серцебиття; chase — колір наздоганяє колір; jump — різкі стрибки кольорів; glitch — збої; strobe — стробоскоп (тільки для дуже енергійного).
+Кольори добирай насичені й такі, що гарно виглядають на світлодіодах (уникай сірих і брудних відтінків; для теплих настроїв — бурштин, мед, золото, вишня).
+speed: 0.2 дуже повільно … 1 звичайно … 3 дуже швидко. offset: 0 — палки однакові, 0.5 — зсунуті, 1 — максимально різні.
+brightness: 5–100. Назва й пояснення — українською, пояснення 1–2 речення: чому такі кольори й рух.`;
+const AI_TOOL={
+  name:'set_light',
+  description:'Увімкнути на двох LED-палках анімацію, що передає настрій користувача.',
+  strict:true,
+  input_schema:{type:'object',additionalProperties:false,
+    required:['name','colors','motion','speed','offset','brightness','explanation'],
+    properties:{
+      name:{type:'string',description:'Коротка назва анімації українською, 2–4 слова'},
+      colors:{type:'array',items:{type:'string'},description:'Від 2 до 7 кольорів у форматі #RRGGBB'},
+      motion:{type:'string',enum:AI_MOTIONS},
+      speed:{type:'number',description:'0.2–3'},
+      offset:{type:'number',description:'0–1'},
+      brightness:{type:'integer',description:'5–100'},
+      explanation:{type:'string',description:'1–2 речення українською'}
+    }}
+};
+let anthropicMod=null;
+async function aiClient(){
+  const key=store.get('aiKey','');
+  if(!key)throw new Error('Спершу встав ключ нейромережі (🔑 нижче)');
+  if(!anthropicMod)anthropicMod=await import('https://cdn.jsdelivr.net/npm/@anthropic-ai/sdk@1.8.0/+esm');
+  const Anthropic=anthropicMod.default;
+  // ключ лежить лише на цьому пристрої, тому браузерний доступ тут доречний
+  return new Anthropic({apiKey:key,dangerouslyAllowBrowser:true});
+}
+async function aiGenerate(){
+  const prompt=$('#aiPrompt').value.trim();
+  if(!prompt){toast('Напиши настрій або назву');return}
+  const btn=$('#aiGo'),out=$('#aiOut');
+  btn.disabled=true;btn.textContent='✨ Думаю…';out.textContent=$('#aiWeb').checked?'Шукаю й підбираю кольори…':'Підбираю кольори…';
+  try{
+    const client=await aiClient();
+    const tools=[];
+    if($('#aiWeb').checked)tools.push({type:'web_search_20260209',name:'web_search',max_uses:3});
+    tools.push(AI_TOOL);
+    const messages=[{role:'user',content:prompt}];
+    let call=null,text='';
+    for(let round=0;round<4&&!call;round++){
+      const r=await client.beta.messages.create({
+        model:'claude-opus-5-5',
+        max_tokens:8000,
+        betas:['server-side-fallback-2026-07-01'],
+        fallbacks:'default',
+        output_config:{effort:'low'},
+        system:AI_SYSTEM,
+        tools,
+        messages
+      });
+      if(r.stop_reason==='refusal'){throw new Error('Нейромережа відмовилась відповідати на цей запит'+(r.stop_details&&r.stop_details.explanation?': '+r.stop_details.explanation:''))}
+      for(const b of r.content){
+        if(b.type==='tool_use'&&b.name==='set_light')call=b.input;
+        if(b.type==='text')text+=b.text;
+      }
+      if(call)break;
+      if(r.stop_reason==='pause_turn'){messages.push({role:'assistant',content:r.content});continue}
+      if(r.stop_reason==='end_turn'){messages.push({role:'assistant',content:r.content},{role:'user',content:'Тепер виклич set_light.'});continue}
+      break;
+    }
+    if(!call)throw new Error(text?text.slice(0,200):'Нейромережа не повернула анімацію, спробуй ще раз');
+    applyAiLight(call);
+  }catch(e){
+    const st=e&&e.status;
+    out.textContent=st===401?'Ключ не підходить: перевір його в 🔑':st===429?'Забагато запитів, спробуй за хвилину':st===402||/credit|balance/i.test(e.message||'')?'На акаунті Anthropic закінчився баланс':'Не вийшло: '+errText(e);
+    log('ШІ: '+errText(e));
+  }finally{btn.disabled=false;btn.textContent='✨ Створити світло'}
+}
+function applyAiLight(c){
+  const okHex=s=>typeof s==='string'&&/^#[0-9a-fA-F]{6}$/.test(s.trim());
+  let pal=(Array.isArray(c.colors)?c.colors:[]).map(s=>String(s).trim()).filter(okHex).slice(0,7);
+  if(pal.length===0)pal=['#ff6a00','#ffd200'];
+  if(pal.length===1)pal.push(pal[0]);
+  const pat=AI_MOTIONS.includes(c.motion)?c.motion:'flow';
+  const spd=Math.round(clamp(+c.speed||1,.2,3)*100), off=Math.round(clamp(+c.offset||.5,0,1)*100);
+  let name='✨ '+String(c.name||'Мій настрій').slice(0,40),j=2;
+  while(FXBY[name]&&!FXBY[name].custom)name='✨ '+String(c.name||'Мій настрій').slice(0,36)+' '+j++;
+  customs=customs.filter(x=>x.name!==name);
+  customs.push({name,pal,pat,spd,off});store.set('customs',customs);rebuildCustoms();
+  const b=Math.round(clamp(+c.brightness||80,5,100));S.bri=b;$('#bri').value=b;$('#briO').textContent=b+'%';store.set('bri',b);
+  applyFx(name);
+  $('#aiOut').innerHTML='<b>'+esc(name.slice(2))+'</b>: '+esc(String(c.explanation||''))+' <span class="muted">(збережено в «Мої»)</span>';
+  log('ШІ: '+name+' · '+pat+' · '+pal.join(' '));
+}
+$('#aiGo').onclick=aiGenerate;
+$('#aiPrompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();aiGenerate()}});
+$('#aiKey').value=store.get('aiKey','');
+$('#aiKeySave').onclick=()=>{store.set('aiKey',$('#aiKey').value.trim());toast($('#aiKey').value.trim()?'Ключ збережено на цьому пристрої':'Ключ видалено')};
+if(!store.get('aiKey',''))$('#aiKeyBox').open=true;
 
 /* клавіатура */
 document.addEventListener('keydown',e=>{
