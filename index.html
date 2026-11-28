@@ -453,6 +453,14 @@ add('Наздоганялки',D,(t,i)=>hsv((t-i*1.5)*.12));
 add('Відлуння',D,(t,i)=>{const x=t*.7-i*.25;const s=floor(x);return sc(hsv(rnd(s)),(1-fract(x))**4*(i?.6:1))});
 add('Маятник',D,(t,i)=>{const k=(1+sin(t*1.6))/2;const v=i%2?k:1-k;return sc(hsv(.55+.35*k),v**2)});
 add('Вогонь і лід',D,(t,i)=>{const sw=clamp((sin(t*.5)*2+1)/2);const f=sc(mix([255,30,0],[255,150,0],noise(t*8+i*7)),.6+.4*noise(t*12+i));const ic=mix([0,120,255],[200,240,255],noise(t*2+i*3));return i%2?mix(ic,f,sw):mix(f,ic,sw)});
+/* «вгору-вниз»: колір спалахує, плавно темніє, і знову новим кольором */
+add('Спуск кольорів',D,(t,i)=>{const x=t*.5+i*.5,s=floor(x),p=x-s;const k=p<.08?p/.08:Math.max(0,1-(p-.08)/.72);return sc(hsv(rnd(s*3.1+i*7)),k*k)});
+add('Вгору-вниз',D,(t,i)=>{const x=t*.4+(i%2)*.5,s=floor(x),p=x-s;return sc(hsv(rnd(s*5.3+i*11)),sin(p*PI)**2)});
+add('Вгору-вниз повільно',D,(t,i)=>{const x=t*.18+(i%2)*.5,s=floor(x),p=x-s;return sc(hsv(rnd(s*2.9+i*13)),sin(p*PI)**3)});
+add('Ліфт між палками',D,(t,i)=>{const x=t*.7,seg=floor(x)%4,p=fract(x),e=p*p*(3-2*p);const c=hsv(rnd(floor(x/4)*2.7));let k=0;
+  if(i%2===0)k=seg===0?e:seg===1?1-e:0;else k=seg===1?e:seg===2?1-e:0;return sc(c,k)});
+add('Краплі в темряві',D,(t,i)=>{const x=t*.7+i*.37,s=floor(x),p=x-s;if(rnd(s*2.3+i)<.3)return BLACK;const k=p<.05?p/.05:(1-(p-.05)/.95)**3;return sc(hsv(rnd(s*9.1+i*3)),k)});
+add('Вгору-вниз: мої кольори',M,(t,i,n,P)=>{const x=t*.4+(i%2)*.5,s=floor(x),p=x-s;return sc(s%2?P.c2:P.c1,sin(p*PI)**2)});
 add('День і ніч',D,(t,i)=>{const k=(1+sin(t*.4+i*PI))/2;return mix([10,10,60],[255,210,120],k)});
 
 /* --- Сигнали --- */
