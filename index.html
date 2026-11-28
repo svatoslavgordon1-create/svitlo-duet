@@ -101,6 +101,8 @@ h3:first-child{margin-top:0}
 .slot select{background:var(--panel2);border:1px solid var(--line2);border-radius:10px;padding:5px 8px;font-size:13px;min-height:34px}
 .note{margin-top:14px;padding:12px;border-radius:14px;background:#11111c;border:1px dashed var(--line2);font-size:13px;color:var(--mute)}
 .note b{color:var(--ink)}
+.diag{white-space:pre-wrap;font:12px/1.45 ui-monospace,Consolas,monospace;color:var(--mute);background:#0a0a10;border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin-top:10px}
+.diag:empty{display:none}
 .alert{display:none;margin:0 0 12px;padding:12px;border-radius:14px;background:#2a1420;color:#ffc9d6;font-size:13px}
 
 /* ---------- library ---------- */
@@ -200,6 +202,7 @@ select.inp{width:100%}
   <div class="stage" id="stage"><div class="amb" id="amb"></div><div class="floor"></div></div>
   <div style="height:8px"></div>
   <div id="slots"></div>
+  <div class="diag" id="diag" aria-live="polite"></div>
   <div class="row" style="margin-top:10px">
     <button class="sb" id="addSlot">+ Ще одна палка</button>
     <button class="sb" id="swap">⇄ Поміняти місцями</button>
@@ -542,7 +545,16 @@ slots.push(mkSlot(0),mkSlot(1));
 let simT=0,lastNow=performance.now(),fxStart=performance.now(),lastMix=performance.now();
 
 const logEl=$('#log');
-const log=t=>{logEl.textContent=(new Date().toLocaleTimeString()+'  '+t+'\n'+logEl.textContent).slice(0,5000)};
+const diagLines=[];
+const log=t=>{
+  const line=new Date().toLocaleTimeString()+'  '+t;
+  logEl.textContent=(line+'\n'+logEl.textContent).slice(0,5000);
+  // останні події видно одразу під палками, без розгортання журналу
+  diagLines.unshift(line);diagLines.length=Math.min(diagLines.length,4);
+  const d=document.getElementById('diag');if(d)d.textContent=diagLines.join('\n');
+};
+window.addEventListener('error',e=>log('Помилка сторінки: '+(e.message||e)));
+window.addEventListener('unhandledrejection',e=>log('Помилка: '+((e.reason&&e.reason.message)||e.reason)));
 const hexStr=a=>a.map(b=>b.toString(16).padStart(2,'0')).join(' ');
 let toastT;function toast(m){const e=$('#toast');e.textContent=m;e.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>e.classList.remove('show'),1800)}
 
@@ -617,13 +629,27 @@ const slotName=s=>s.dev&&names[s.dev.id]?names[s.dev.id]:s.dev?(s.dev.name||'П�
 
 async function connectSlot(s){
   if(BRIDGE){bridgeConnect(s);return}
-  if(!hasBt){$('#noBt').style.display='block';toast('Bluetooth недоступний у цьому вікні');return}
+  if(!hasBt){$('#noBt').style.display='block';log('Bluetooth недоступний у цьому браузері (navigator.bluetooth відсутній)');toast('Bluetooth недоступний у цьому вікні');return}
+  log('Відкриваю список пристроїв…');
+  const opt=SERV.map(x=>x[0]);
   try{
-    const dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:SERV.map(x=>x[0])});
+    let dev;
+    try{dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:opt})}
+    catch(e){
+      // деякі браузери (зокрема на iPhone) не приймають acceptAllDevices: шукаємо за назвою палки
+      if(e.name==='NotFoundError'&&/cancel/i.test(e.message))throw e;
+      log('Повний список недоступний ('+e.name+': '+e.message+'), шукаю за назвою MELK/ELK');
+      dev=await navigator.bluetooth.requestDevice({filters:[{namePrefix:'MELK'},{namePrefix:'ELK'},{namePrefix:'ELK-BLE'},{services:[0xfff0]}],optionalServices:opt});
+    }
+    log('Вибрано: '+(dev.name||dev.id));
     const other=slots.find(o=>o!==s&&o.dev&&o.dev.id===dev.id);
     if(other){toast('Ця палка вже підключена як '+slotName(other));return}
     await attach(s,dev);
-  }catch(e){if(e.name!=='NotFoundError')log('Помилка: '+e.message);s.state=s.ok?'ok':'off';renderSlots()}
+  }catch(e){
+    log('Не підключилось: '+e.name+': '+e.message);
+    toast(/cancel/i.test(e.message)?'Вибір скасовано':'Помилка: '+e.message);
+    s.state=s.ok?'ok':'off';renderSlots();
+  }
 }
 async function attach(s,dev){
   s.dev=dev;s.manual=false;s.state='wait';renderSlots();
@@ -964,7 +990,7 @@ document.addEventListener('keydown',e=>{
 /* старт */
 slots.forEach(s=>{if(s.fx&&!FXBY[s.fx])s.fx=null;if(!s.fx)s.fx='Веселка'});
 renderSlots();renderLib();
-log('Готово. Анімацій у бібліотеці: '+FX.length);
+log('Готово. Анімацій: '+FX.length+'. Bluetooth у браузері: '+(hasBt?'є':'НЕМАЄ')+(viaHttp?' (міст Windows)':''));
 initBridge().then(()=>{if(!BRIDGE&&hasBt&&navigator.bluetooth.getDevices&&store.get('known',[]).length)reconnectKnown().catch(()=>{})});
 </script>
 </body>
