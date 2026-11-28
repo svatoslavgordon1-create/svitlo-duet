@@ -51,7 +51,9 @@ jobs:
           KS_PASS: ${{ secrets.SVITLO_KEYSTORE_PASSWORD }}
         run: |
           if [ -n "$KS_B64" ]; then
-            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/svitlo.p12"
+            # secrets set from Windows may carry CR/LF: strip them
+            KS_PASS=$(printf '%s' "$KS_PASS" | tr -d '\r\n')
+            printf '%s' "$KS_B64" | tr -d '\r\n\t ' | base64 -d > "$RUNNER_TEMP/svitlo.p12"
             ALIAS=$(keytool -list -keystore "$RUNNER_TEMP/svitlo.p12" -storetype pkcs12 -storepass "$KS_PASS" | grep -i PrivateKeyEntry | head -n1 | cut -d, -f1)
             echo "SVITLO_KEYSTORE_FILE=$RUNNER_TEMP/svitlo.p12" >> "$GITHUB_ENV"
             echo "SVITLO_KEYSTORE_PASSWORD=$KS_PASS" >> "$GITHUB_ENV"
