@@ -44,13 +44,14 @@ class MainActivity : Activity() {
             allowFileAccessFromFileURLs = true
         }
         web.webChromeClient = object : WebChromeClient() {
-            // microphone for the "під музику" mode
+            // microphone ("під музику") and camera (Ambilight)
             override fun onPermissionRequest(request: PermissionRequest) {
                 runOnUiThread {
-                    if (has(Manifest.permission.RECORD_AUDIO)) request.grant(request.resources)
+                    val need = neededFor(request).filterNot { has(it) }
+                    if (need.isEmpty()) request.grant(request.resources)
                     else {
                         pendingMic = request
-                        requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC)
+                        requestPermissions(need.toTypedArray(), REQ_MIC)
                     }
                 }
             }
@@ -59,6 +60,13 @@ class MainActivity : Activity() {
         web.loadUrl("file:///android_asset/index.html")
 
         askBluetoothPermissions()
+    }
+
+    private fun neededFor(r: PermissionRequest): List<String> {
+        val out = mutableListOf<String>()
+        if (PermissionRequest.RESOURCE_AUDIO_CAPTURE in r.resources) out += Manifest.permission.RECORD_AUDIO
+        if (PermissionRequest.RESOURCE_VIDEO_CAPTURE in r.resources) out += Manifest.permission.CAMERA
+        return out
     }
 
     private fun has(p: String) = ContextCompat.checkSelfPermission(this, p) == PackageManager.PERMISSION_GRANTED
@@ -85,7 +93,7 @@ class MainActivity : Activity() {
                 val r = pendingMic
                 pendingMic = null
                 if (r != null) {
-                    if (has(Manifest.permission.RECORD_AUDIO)) r.grant(r.resources) else r.deny()
+                    if (neededFor(r).all { has(it) }) r.grant(r.resources) else r.deny()
                 }
             }
         }

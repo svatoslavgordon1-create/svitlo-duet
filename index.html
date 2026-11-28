@@ -263,6 +263,8 @@ select.inp{width:100%}
   <label class="tog"><span>Авто-мікс<small>сама міняє анімацію з поточного списку</small></span><span class="sw"><input type="checkbox" id="auto"><span></span></span></label>
   <div class="ctl"><label for="autoSec">Міняти кожні <output id="autoO"></output></label><input type="range" id="autoSec" min="5" max="180" step="5"></div>
   <label class="tog"><span>🎵 Під музику<small>яскравість стрибає від звуку з мікрофона</small></span><span class="sw"><input type="checkbox" id="music"><span></span></span></label>
+  <label class="tog"><span>📺 Ambilight через камеру<small>наведи камеру телефона на телевізор: ліва палка = ліва половина екрана, права = права</small></span><span class="sw"><input type="checkbox" id="ambi"><span></span></span></label>
+  <video id="ambiVideo" playsinline muted hidden></video>
   <div class="ctl"><label for="sens">Чутливість <output id="sensO"></output></label><input type="range" id="sens" min="20" max="300" step="5"></div>
 
   <details id="builder">
@@ -348,7 +350,27 @@ const PALH={
   'Ягоди':['#ff0055','#a1005a','#ff4da6'],
   "М'ята":['#00ffb3','#a6ffe6','#00c2ff'],
   'RGB':['#ff0000','#00ff00','#0000ff'],
-  'Веселка':['#ff0000','#ff8000','#ffff00','#00ff00','#00ffff','#0000ff','#ff00ff']
+  'Веселка':['#ff0000','#ff8000','#ffff00','#00ff00','#00ffff','#0000ff','#ff00ff'],
+  'Зима':['#e8f6ff','#7fd4ff','#2a6bff'],
+  'Різдво':['#ff1020','#ffffff','#10c040'],
+  'Ялинка':['#0b8a2a','#ffd200','#ff2030'],
+  'Сакура':['#ffb7d5','#ff6fa8','#fff0f6'],
+  'Корал':['#ff6f61','#ff9a76','#ffd3b6'],
+  'Морська хвиля':['#00a6a6','#00e0c6','#a0fff0'],
+  'Пустеля':['#ff9f1c','#e76f51','#f4a261'],
+  'Павич':['#0057ff','#00c2a8','#7b2cff'],
+  'Ретро 80-х':['#ff2a6d','#05d9e8','#d1f7ff','#7700ff'],
+  'Опівніч':['#1a1a6b','#3a0ca3','#4361ee'],
+  'Лаванда':['#b57edc','#e0b0ff','#7d5ba6'],
+  'Літо':['#ffd60a','#00b4d8','#ff7b00'],
+  'Тропіки':['#00f5d4','#fee440','#f15bb5'],
+  'Вогонь і лід':['#ff2000','#0090ff'],
+  'Смарагд':['#00ff87','#00a86b','#006f4f'],
+  'Рубін':['#e0115f','#9b111e','#ff4d6d'],
+  'Сапфір':['#0f52ba','#4169e1','#82b0ff'],
+  'Аметист':['#9966cc','#6a0dad','#d0a0ff'],
+  'Сонце':['#ffcc00','#ff8800','#fff2a8'],
+  'Кислотний':['#39ff14','#ff00ff','#00ffff']
 };
 const PAL={};for(const k in PALH)PAL[k]=PALH[k].map(hex2);
 
@@ -366,7 +388,14 @@ const PAT={
   wave:   ['Хвиля',   (p,s=1,o=.5)=>(t,i)=>sc(palAt(p,t*.05*s),(1+sin(t*2*s-i*o*TAU))/2)],
   strobe: ['Стробо ⚡',(p,s=1,o=.5)=>(t,i)=>{const x=t*8*s+i*o;return fract(x)<.3?palStep(p,floor(x/6)+i):BLACK}],
   glitch: ['Глітч',   (p,s=1,o=.5)=>(t,i)=>{const q=floor(t*7*s);const r=rnd(q*3.1+i*99*o);return r>.93?WHITE:r>.6?palStep(p,floor(rnd(q+i)*p.length)):palStep(p,floor(t*.4*s))}],
-  chase:  ['Наздоганялки',(p,s=1,o=.5)=>(t,i)=>palAt(p,(t-i*o*4)*.15*s)]
+  chase:  ['Наздоганялки',(p,s=1,o=.5)=>(t,i)=>palAt(p,(t-i*o*4)*.15*s)],
+  xfade:  ['Перетікання',(p,s=1,o=.5)=>(t,i)=>{const x=t*.35*s,st=floor(x),q=x-st;const e=clamp(q*2.4-i*o*1.8);return mix(palStep(p,st),palStep(p,st+1),e*e*(3-2*e))}],
+  updown: ['Вгору-вниз',(p,s=1,o=.5)=>(t,i)=>{const x=t*.4*s+(i%2)*o;return sc(palStep(p,floor(x)),sin(fract(x)*PI)**2)}],
+  pendulum:['Маятник',(p,s=1,o=.5)=>(t,i)=>{const k=(1+sin(t*1.6*s))/2,v=i%2?k:1-k;return sc(palAt(p,t*.05*s+i*o*.5),v*v)}],
+  mirror: ['Дзеркало',(p,s=1,o=.5)=>(t,i)=>palAt(p,t*.12*s+(i%2)*o)],
+  twinkle:['Мерехтіння',(p,s=1,o=.5)=>(t,i)=>{const q=floor(t*7*s),k=floor(q/2)+i;return q%2?sc(palStep(p,k),.18):palStep(p,k)}],
+  pingpong:['Пінг-понг',(p,s=1,o=.5)=>(t,i)=>floor(t*1.5*s)%2===i%2?palStep(p,floor(t*.75*s)):sc(palStep(p,floor(t*.75*s)),.04)],
+  heart:  ['Серце',(p,s=1,o=.5)=>(t,i)=>{const x=(t*s+i*.15)/1.2;return sc(palStep(p,floor(x)),heartK(fract(x)*1.2))}]
 };
 
 /* =====================================================================
@@ -534,13 +563,112 @@ add('Космічний корабель',A,(t,i)=>{const k=(1+sin(t*1.5+i))/2;l
 add('Привид',A,(t,i)=>sc([170,255,230],Math.max(0,noise(t*.6+i*9)-.35)*1.6));
 add('Підводний човен',A,(t,i)=>{const p=fract(t*.3);return mix(sc([0,30,80],.4),[255,0,0],p<.5?sin(p*2*PI)**2*.8:0)});
 
+/* --- Космос: комети, метеорити, вибухи --- */
+const K='Космос';
+const ease=x=>{x=clamp(x);return x*x*(3-2*x)};
+// комета пролітає через палку 1, потім палку 2, падає — і бабах
+function cometBoom(col,boom,len){
+  return (t,i)=>{
+    const p=(t%len)/len*6, me=i%2;
+    const stars=sc([10,12,30],.12+.08*noise(t*.7+i*5));
+    if(p<.6)return stars;
+    if(p<1.4)return me===0?mix(stars,col,ease((p-.6)/.8)):stars;
+    if(p<2.2)return me===0?sc(col,(1-(p-1.4)/.8)**2):mix(stars,col,ease((p-1.4)/.8));
+    if(p<2.5)return me===1?mix(col,[255,120,0],(p-2.2)/.3):stars;            // падає, розжарюється
+    if(!boom)return me===1?sc([255,160,40],Math.max(0,1-(p-2.5)*1.5)):stars;
+    if(p<2.65)return WHITE;                                                    // бабах
+    if(p<4.5){const q=(p-2.65)/1.85;let c=sc(palLin([[255,255,220],[255,170,40],[255,60,0],[120,10,0]],q),(1-q)**1.4+.08);
+      if(rnd(floor(t*28)*1.7+i*9)>.72)c=mix(c,[255,240,200],.7*(1-q));return c}
+    const q=(p-4.5)/1.5;return sc([255,50,0],.25*(1-q)*(.5+.5*noise(t*9+i*3)));    // жар
+  };
+}
+add('Комета з вибухом',K,cometBoom([255,220,40],true,6),{fl:1});
+add('Синя комета з вибухом',K,cometBoom([60,160,255],true,6),{fl:1});
+add('Метеорит',K,cometBoom([255,90,20],true,5),{fl:1});
+add('Зелена комета',K,cometBoom([60,255,120],true,7),{fl:1});
+add('Падаюча зірка',K,cometBoom([230,235,255],false,5));
+add('Повільна комета',K,cometBoom([255,220,40],true,10),{fl:1});
+add('Метеоритний дощ',K,(t,i)=>{let c=sc([6,8,24],.6);for(let j=0;j<3;j++){const x=t*.9+i*.31+j*.53,s=floor(x),p=x-s;if(rnd(s*7.7+i*3+j*13)>.5)c=mx(c,sc(rnd(s+j)>.5?[255,220,120]:[200,220,255],Math.max(0,1-p*5)**2))}return c});
+add('Наднова',K,(t,i)=>{const p=t%14;if(p<10)return sc([120,140,255],.05+.5*(p/10)**3*(.8+.2*sin(t*20)));if(p<10.25)return WHITE;const q=(p-10.25)/3.75;return sc(palLin([[255,255,255],[180,120,255],[255,60,160],[20,0,40]],q),1-q*.9)},{fl:1});
+add('Сонячний вітер',K,(t,i)=>mix([255,120,0],[255,230,120],noise(t*3+i*7)**2));
+add('Квазар',K,(t,i)=>{const k=Math.max(0,cos((t*.9-i*.5)*TAU))**10;return mix([30,0,80],[180,220,255],k)});
+add('Супутник',K,(t,i)=>{const p=fract(t*.8+i*.5);return p<.06?WHITE:p<.12?[255,40,40]:sc([10,10,30],.3)});
+add('Червона планета',K,(t,i)=>sc(mix([180,40,10],[255,120,60],noise(t*.4+i*4)),.5+.3*noise(t*.9+i)));
+add('Затемнення',K,(t,i)=>{const p=(t%12)/12;const k=p<.4?1-ease(p/.4):p<.6?0:ease((p-.6)/.4);return mix([255,80,0],sc([255,220,160],1),k)});
+
+/* --- Нічники: тихе світло перед сном --- */
+const NL='Нічники';
+add('Нічник: тепле світло',NL,(t,i)=>sc([255,95,25],.2+.025*sin(t*.4+i)));
+add('Нічник: свічка',NL,(t,i)=>sc([255,90,15],.14+.06*noise(t*3+i*9)));
+add('Нічник: місяць',NL,(t,i)=>sc([120,140,255],.1+.04*noise(t*.2+i*5)));
+add('Нічник: дихання для сну',NL,(t,i,n,P)=>sc([255,80,20],.05+.2*((1-cos(P.T*TAU/10))/2)),{rt:1});
+add('Нічник: червоний (не заважає сну)',NL,(t,i)=>sc([255,0,0],.12+.02*sin(t*.3+i)));
+add('Нічник: океан',NL,(t,i)=>sc(mix([0,60,120],[0,140,140],noise(t*.15+i*4)),.15));
+add('Нічник: зоряне небо',NL,(t,i)=>{let c=sc([10,14,50],.6);const x=t*.35+i*.41,s=floor(x),p=x-s;if(rnd(s*5.3+i)>.6)c=mx(c,sc([200,210,255],.25*sin(p*PI)**4));return c});
+add('Нічник: лаванда',NL,(t,i)=>sc(mix([120,70,200],[180,110,220],noise(t*.1+i*3)),.16));
+add('Нічник: рожевий',NL,(t,i)=>sc([255,70,120],.14+.03*sin(t*.35+i*PI)));
+add('Нічник: колискова',NL,(t,i)=>sc(palAt(['#ffb38a','#d8a6ff','#a6d8ff','#ffd6e8'].map(hex2),t*.01+i*.25),.15));
+add('Нічник: камін',NL,(t,i)=>{const k=noise(t*4+i*20)*.6+noise(t*11+i*7)*.4;return sc(mix([200,30,0],[255,120,20],k),.12+.12*k)});
+add('Нічник на 30 хв',NL,(t,i,n,P)=>{const k=1-Math.min(1,P.T/1800);return sc([255,95,25],.22*k*k)},{rt:1});
+add('Нічник на 60 хв',NL,(t,i,n,P)=>{const k=1-Math.min(1,P.T/3600);return sc([255,95,25],.22*k*k)},{rt:1});
+add('Нічник: світлячки',NL,(t,i)=>{const x=t*.3+i*.37,s=floor(x),p=x-s;return rnd(s*13+i*7)>.45?sc([150,255,40],.3*Math.max(0,sin(p*PI))**6):[0,3,1]});
+
+/* --- Новий рік і Різдво --- */
+const NY='Новий рік';
+add('Бій курантів',NY,(t,i)=>{const p=t%22;if(p<12){const s=floor(p),q=p-s;return s%2===i%2?sc([255,230,170],(1-q)**3):sc([255,200,120],.04)}
+  const x=(p-12)*1.4+i*.5,s=floor(x),q=x-s;const k=q<.05?q/.05:(1-q)**2;let c=sc(hsv(rnd(s*3.1+i)),k);if(q>.2&&rnd(floor(t*25)+i)>.7)c=mix(c,WHITE,.5*k);return c},{fl:1});
+add('Відлік до Нового року',NY,(t,i)=>{const p=t%16;if(p<10){const r=1+p*.25,x=p*r,q=fract(x);return sc([255,255,255],(1-q)**4*(.3+.7*p/10))}return sc(hsv(t*.6+i*.5),Math.sqrt(1-(p-10)/6))},{fl:1});
+add('Ялинка',NY,(t,i)=>{const q=floor(t*3+i*.5);let c=sc([0,140,30],.7);if(rnd(q*2.3+i*7)>.55)c=palStep(['#ff1020','#ffd000','#2060ff','#ff40c0','#ffffff'].map(hex2),floor(rnd(q+i)*5));return c});
+add('Біжучий вогник гірлянди',NY,(t,i)=>{const x=t*4+i*2;return sc(palStep(GAR,floor(x)),.25+.75*(1-fract(x))**2)});
+add('Сніжинки',NY,(t,i)=>{let c=sc([30,60,140],.35);for(let j=0;j<2;j++){const x=t*.8+i*.29+j*.47,s=floor(x),p=x-s;if(rnd(s*9.1+i+j*17)>.4)c=mx(c,sc([235,245,255],sin(p*PI)**6))}return c});
+add('Хуртовина',NY,(t,i)=>mix([60,120,200],[240,250,255],noise(t*14+i*30)**1.5));
+add('Різдвяна зірка',NY,(t,i)=>{let c=sc([255,190,60],.55+.25*sin(t*1.2+i));if(rnd(floor(t*10)+i*13)>.85)c=mix(c,WHITE,.7);return c});
+add('Святвечір: свічки',NY,(t,i)=>sc([255,140,40],clamp(.75+.25*noise(t*5+i*11)-(noise(t*23+i)>.85?.2:0))));
+add('Червоно-білий Санта',NY,(t,i)=>mix([255,0,20],[255,255,255],ease((sin(t*1.1+i*PI)+1)/2)));
+add('Іній',NY,(t,i)=>mix([120,200,255],[245,250,255],noise(t*2.5+i*9)**3));
+add('Зимова казка',NY,(t,i)=>rnd(floor(t*8)*3+i*5)>.88?WHITE:sc(palAt(['#e8f6ff','#7fd4ff','#2a6bff','#b8a6ff'].map(hex2),noise(t*.2+i*6)*2),.7));
+add('Новорічний салют',NY,(t,i)=>{let c=BLACK;for(let j=0;j<2;j++){const x=t*.9+i*.5+j*.37,s=floor(x),p=x-s;const k=p<.04?p/.04:(1-p)**2.5;c=mx(c,sc(hsv(rnd(s*5.3+j*9+i)),k))}if(rnd(floor(t*30)+i*3)>.85)c=mix(c,[255,240,200],.5);return c},{fl:1});
+add('Шампанське',NY,(t,i)=>rnd(floor(t*16)*2.1+i*7)>.75?[255,250,210]:sc([255,200,90],.45+.2*noise(t*3+i)));
+add('Подарунки',NY,(t,i)=>{const x=t*1.2+i*.5,s=floor(x),p=x-s;return sc(hsv(rnd(s*4.4+i),.55),p<.1?p/.1:(1-p)**1.5)});
+add('Колядки',NY,(t,i)=>{const b=t*1.6,s=floor(b);return sc(s%2?[255,170,60]:[255,60,30],.25+.75*(1-fract(b))**2)});
+add('Льодяник',NY,(t,i)=>floor(t*2+i)%2?[255,0,30]:[255,255,255]);
+add('Різдвяний ранок',NY,(t,i)=>rnd(floor(t*7)+i*11)>.9?WHITE:mix([255,170,90],[255,230,200],noise(t*.4+i*3)));
+add('Північне сяйво на Різдво',NY,(t,i)=>mix(sc([0,255,120],.8),[160,40,255],ease(noise(t*.35+i*5))));
+add('Сніговик',NY,(t,i)=>mix([220,235,255],[255,120,20],Math.max(0,sin(t*.8+i*PI))**12));
+add('Ялинкові кулі',NY,(t,i)=>sc(palStep(['#ff1020','#ffd000','#2060ff','#ff40c0','#20e070'].map(hex2),floor(t*.7)+i*2),.6+.4*sin(t*2+i)**2));
+
+/* --- Перетікання: колір переливається з однієї палки в іншу --- */
+const FL='Перетікання';
+add('Перетікання веселки',FL,(t,i)=>{const x=t*.35,s=floor(x),p=x-s;return mix(hsv(s/7),hsv((s+1)/7),ease(p*2.2-i*.9))});
+add('Рідка веселка',FL,(t,i)=>hsv(t*.07-i*.18));
+add('Повільний перелив веселки',FL,(t,i)=>hsv(t*.02-i*.12));
+add('Веселкова хвиля між палками',FL,(t,i)=>sc(hsv(t*.06+i*.25),.35+.65*(1+sin(t*1.4-i*PI))/2));
+add('Перелив двох кольорів',FL,(t,i,n,P)=>mix(P.c1,P.c2,ease((1+sin(t*.6-i*1.3))/2)));
+add('Перелив: захід сонця',FL,(t,i)=>palAt(PAL['Захід'],t*.05-i*.2));
+add('Перелив: океан',FL,(t,i)=>palAt(PAL['Океан'],t*.05-i*.2));
+add('Перелив: неон',FL,(t,i)=>palAt(PAL['Неон'],t*.06-i*.2));
+add('Перелив: цукерки',FL,(t,i)=>palAt(PAL['Цукерки'],t*.05-i*.2));
+add('Перелив: вогонь і лід',FL,(t,i)=>mix([255,40,0],[0,120,255],ease((1+sin(t*.5-i*PI*.6))/2)));
+add('Перелив: смарагд і золото',FL,(t,i)=>mix([0,200,100],[255,190,30],ease((1+sin(t*.5-i*1.2))/2)));
+add('Перелив: фіолет і бірюза',FL,(t,i)=>mix([150,0,255],[0,230,200],ease((1+sin(t*.55-i*1.2))/2)));
+add('Перелив: малина і м\'ята',FL,(t,i)=>mix([255,0,90],[0,255,170],ease((1+sin(t*.5-i*1.2))/2)));
+add('Перелив: лаванда і персик',FL,(t,i)=>mix([170,110,255],[255,150,100],ease((1+sin(t*.45-i*1.2))/2)));
+add('Перелив з паузами',FL,(t,i)=>{const x=t*.25,s=floor(x),p=x-s;return mix(hsv(rnd(s)),hsv(rnd(s+1)),ease((p-.6-i*.12)*5))});
+add('Колір наздоганяє колір',FL,(t,i)=>hsv(rnd(floor(t*.5-i*.5))*1)  );
+add('Рідке золото',FL,(t,i)=>mix([255,150,0],[255,235,150],(1+sin(t*.9-i*1.5))/2));
+add('Ртуть',FL,(t,i)=>mix([120,130,150],[235,240,255],noise(t*.8-i*.6)));
+
 /* --- Палітри: кожна палітра × кілька рухів --- */
 const PN='Палітри';
+// кожна палітра × 9 рухів
 for(const name in PAL){
-  for(const k of ['flow','pulse','drift','sparkle'])add(`${name} · ${PAT[k][0]}`,PN,PAT[k][1](PAL[name]),{pal:name});
+  for(const k of ['flow','xfade','pulse','drift','sparkle','updown','pendulum','mirror','twinkle'])
+    if(!FXBY[`${name} · ${PAT[k][0]}`])add(`${name} · ${PAT[k][0]}`,PN,PAT[k][1](PAL[name]),{pal:name});
 }
-['Вогонь','Неон','Кіберпанк','Україна','Вейпорвейв','Веселка','RGB','Захід','Галактика'].forEach(name=>{
-  for(const k of ['jump','comet','chase'])add(`${name} · ${PAT[k][0]}`,PN,PAT[k][1](PAL[name]),{pal:name});
+// найяскравіші палітри ще й × 8 динамічних рухів
+['Вогонь','Неон','Кіберпанк','Україна','Вейпорвейв','Веселка','RGB','Захід','Галактика','Різдво','Ретро 80-х','Тропіки','Кислотний'].forEach(name=>{
+  for(const k of ['jump','comet','chase','pingpong','heart','wave','glitch','strobe'])
+    if(!FXBY[`${name} · ${PAT[k][0]}`])add(`${name} · ${PAT[k][0]}`,PN,PAT[k][1](PAL[name]),{pal:name,fl:k==='strobe'?1:0});
 });
 const BASE_COUNT=FX.length;
 
@@ -796,10 +924,12 @@ function frame(){
   const now=performance.now();const dt=Math.min(.25,(now-lastNow)/1000);lastNow=now;simT+=dt*S.speed/100;
   const P={c1:S.rbc?hsv(simT*.08):S.c1,c2:S.rbc?hsv(simT*.08+.5):S.c2,T:(now-fxStart)/1000};
   const ml=S.music?musicLevel():1;
+  if(S.ambi)ambiSample(now);
   const n=slots.length;
   slots.forEach((s,k)=>{
     let c=null;
     if(now<s.flash)c=floor(now/160)%2?WHITE:BLACK;
+    else if(S.ambi&&ambiCols)c=ambiCols[Math.min(ambiCols.length-1,Math.floor(k*ambiCols.length/n))];
     else if(s.fx&&FXBY[s.fx]){try{c=FXBY[s.fx].f(simT,S.sync?0:k,S.sync?1:n,P)}catch(e){c=BLACK}}
     else if(s.stat)c=s.stat;
     if(!c){s.color=null;return}
@@ -881,7 +1011,7 @@ $('#reconAll').onclick=reconnectKnown;
 /* =====================================================================
    ІНТЕРФЕЙС: бібліотека
    ===================================================================== */
-const CATS=['Усі','★ Улюблені','Мої',M,RB,C,N,V,D,SG,H,A,PN];
+const CATS=['Усі','★ Улюблені','Мої',M,RB,FL,K,NL,NY,C,N,V,D,SG,H,A,PN];
 let view=[];
 function filtered(){
   const q=S.q.toLowerCase().trim();
@@ -982,6 +1112,32 @@ const sy=$('#sync');sy.checked=S.sync;sy.onchange=()=>{S.sync=sy.checked;store.s
 const ga=$('#gamma');ga.checked=S.gamma;ga.onchange=()=>{S.gamma=ga.checked;store.set('gamma',S.gamma);slots.forEach(s=>s.lastSent='')};
 $('#auto').onchange=e=>{S.auto=e.target.checked;lastMix=performance.now();toast(S.auto?'Авто-мікс увімкнено':'Авто-мікс вимкнено')};
 $('#music').onchange=async e=>{if(e.target.checked){S.music=await startMusic();e.target.checked=S.music}else{S.music=false;stopMusic()}};
+
+/* ---------- Ambilight: камера телефона дивиться на телевізор ---------- */
+let ambiStream=null,ambiCtx=null,ambiCols=null,ambiLast=0;
+async function startAmbi(){
+  try{
+    ambiStream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:'environment',width:{ideal:320},height:{ideal:180},frameRate:{ideal:30}}});
+    const v=$('#ambiVideo');v.srcObject=ambiStream;await v.play();
+    const cv=document.createElement('canvas');cv.width=32;cv.height=18;ambiCtx=cv.getContext('2d',{willReadFrequently:true});
+    ambiCols=null;toast('Ambilight: наведи камеру на телевізор');log('Ambilight увімкнено');return true;
+  }catch(e){toast('Немає доступу до камери');log('Камера: '+errText(e));stopAmbi();return false}
+}
+function stopAmbi(){if(ambiStream)ambiStream.getTracks().forEach(t=>t.stop());ambiStream=null;ambiCtx=null;ambiCols=null}
+function ambiSample(now){
+  if(!ambiCtx||now-ambiLast<35)return;ambiLast=now;
+  const v=$('#ambiVideo');if(!v.videoWidth)return;
+  ambiCtx.drawImage(v,0,0,32,18);
+  const d=ambiCtx.getImageData(0,0,32,18).data,parts=Math.max(2,slots.length),acc=Array.from({length:parts},()=>[0,0,0,0]);
+  for(let y=0;y<18;y++)for(let x=0;x<32;x++){
+    const o=(y*32+x)*4,r=d[o],g=d[o+1],b=d[o+2],w=1+Math.max(r,g,b)/64;   // яскраві пікселі важать більше
+    const a=acc[Math.min(parts-1,Math.floor(x*parts/32))];a[0]+=r*w;a[1]+=g*w;a[2]+=b*w;a[3]+=w;
+  }
+  const next=acc.map(a=>{let c=[a[0]/a[3],a[1]/a[3],a[2]/a[3]];const m=(c[0]+c[1]+c[2])/3;
+    c=c.map(x=>clamp(m+(x-m)*1.7,0,255));const mxv=Math.max(...c);if(mxv<14)return BLACK;return c});   // насиченіше, темні сцени гасять палки
+  ambiCols=ambiCols?ambiCols.map((c,i)=>mix(c,next[i]||c,.35)):next;
+}
+$('#ambi').onchange=async e=>{if(e.target.checked){S.ambi=await startAmbi();e.target.checked=S.ambi}else{S.ambi=false;stopAmbi()}};
 
 const c1=$('#c1'),c2=$('#c2');c1.value=toHex(S.c1);c2.value=toHex(S.c2);
 c1.oninput=()=>{S.c1=hex2(c1.value);store.set('c1',c1.value)};
