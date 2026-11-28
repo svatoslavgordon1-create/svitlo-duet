@@ -251,6 +251,7 @@ select.inp{width:100%}
   <h3>Рух і світло</h3>
   <div class="ctl"><label for="speed">Швидкість <output id="speedO"></output></label><input type="range" id="speed" min="10" max="400" step="5"></div>
   <div class="ctl"><label for="bri">Яскравість <output id="briO"></output></label><input type="range" id="bri" min="2" max="100"></div>
+  <div class="ctl"><label for="smooth">Плавність переходів <output id="smoothO"></output></label><input type="range" id="smooth" min="0" max="100" step="5"></div>
 
   <h3>Мої кольори</h3>
   <div class="colors">
@@ -855,7 +856,7 @@ rebuildCustoms();
 const S={
   speed:store.get('speed',100),bri:store.get('bri',100),rate:store.get('rate',30),
   c1:hex2(store.get('c1','#8b00ff')),c2:hex2(store.get('c2','#00e5ff')),
-  sync:store.get('sync',false),rbc:store.get('rbc',false),bgMode:String(store.get('bgMode','138')),gamma:store.get('gamma',true),target:'all',
+  sync:store.get('sync',false),rbc:store.get('rbc',false),smooth:store.get('smooth',35),bgMode:String(store.get('bgMode','138')),gamma:store.get('gamma',true),target:'all',
   auto:false,autoSec:store.get('autoSec',30),music:false,sens:store.get('sens',100),
   favs:new Set(store.get('favs',[])),cat:store.get('cat','Усі'),q:''
 };
@@ -1043,9 +1044,17 @@ async function reconnectKnown(){
 
 function orderRGB(s,r,g,b){const m={R:r,G:g,B:b};return [...s.order].map(k=>m[k])}
 const gam=v=>S.gamma?255*Math.pow(v/255,1.8):v;
+// дизеринг: дробовий рівень (напр. 3,4) передається чергуванням 3 і 4, тож згасання в темряві йде без «сходинок»
+function dith(s,j,v){
+  if(!(S.smooth>0)){return Math.round(v)}
+  s.err=s.err||[0,0,0];
+  const want=v+s.err[j],out=Math.max(0,Math.min(255,Math.round(want)));
+  s.err[j]=Math.max(-1,Math.min(1,want-out));
+  return out;
+}
 function queueColor(s,c){
   if(!s.ok)return;
-  const r=Math.round(gam(c[0])),g=Math.round(gam(c[1])),b=Math.round(gam(c[2]));
+  const r=dith(s,0,gam(c[0])),g=dith(s,1,gam(c[1])),b=dith(s,2,gam(c[2]));
   const cmd=[0x7e,0x07,0x05,0x03,...orderRGB(s,r,g,b),0x10,0xef];
   const key=cmd.join();if(key===s.lastSent){s.pending=null;return}
   s.pending=cmd;s.pendingKey=key;
@@ -1104,6 +1113,12 @@ function frame(){
     if(!c){s.color=null;return}
     const kk=(now<s.flash?1:S.bri/100*ml);
     c=[clamp(c[0]*kk,0,255),clamp(c[1]*kk,0,255),clamp(c[2]*kk,0,255)];
+    // згладжування: колір плавно «доїжджає» до нового замість стрибка (стала часу до 0,3 с)
+    if(S.smooth>0&&now>=s.flash&&s.sm){
+      const a=1-Math.exp(-dt/(S.smooth/100*.3));
+      c=[s.sm[0]+(c[0]-s.sm[0])*a,s.sm[1]+(c[1]-s.sm[1])*a,s.sm[2]+(c[2]-s.sm[2])*a];
+    }
+    s.sm=c;
     s.color=c;if(!handedOff)queueColor(s,c);
   });
   pump(now);
@@ -1275,6 +1290,7 @@ function bindRange(id,key,fmt,after){
 }
 bindRange('speed','speed',v=>(v/100).toFixed(2).replace(/\.?0+$/,'')+'×');
 bindRange('bri','bri',v=>v+'%');
+bindRange('smooth','smooth',v=>v===0?'вимк. (як є)':v+'%');
 bindRange('rate','rate',v=>v+' мс');
 bindRange('autoSec','autoSec',v=>v+' с');
 bindRange('sens','sens',v=>v+'%');
