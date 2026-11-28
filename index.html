@@ -594,7 +594,11 @@ const hasBt=!!navigator.bluetooth;
 const viaHttp=/^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 const isIOS=/iPhone|iPad|iPod/.test(navigator.userAgent);
 if(!viaHttp){
-  $('#howTo').innerHTML=isIOS
+  $('#howTo').innerHTML=window.__svitloAlwaysOn
+    ?'<b>Як підключити:</b> закрий Magic Lantern (палка тримає лише одне з\'єднання). Натисни «Підключити» біля <b>Палки 1</b> і вибери її у списку, потім те саме для <b>Палки 2</b>. Анімації працюють і у фоні, і з вимкненим екраном. Зупинити пульт можна кнопкою «Зупинити» у сповіщенні.'
+    :window.__svitloNative
+    ?'<b>Як підключити:</b> закрий Magic Lantern (палка тримає лише одне з\'єднання). Натисни «Підключити» біля <b>Палки 1</b> і вибери її у списку, потім те саме для <b>Палки 2</b>. Додаток можна згортати: палки перейдуть на свій вбудований ефект, а коли повернешся, продовжиться твоя анімація.'
+    :isIOS
     ?'<b>Як підключити:</b> закрий Magic Lantern (палка тримає лише одне з\'єднання). Натисни «Підключити» біля <b>Палки 1</b>, вибери її у списку, потім те саме для <b>Палки 2</b>. «Блимнути» показує, яка з них яка. Не блокуй екран: анімації рахує телефон.'
     :'<b>Як підключити:</b> закрий Magic Lantern (палка тримає лише одне з\'єднання). Натисни «Підключити» біля <b>Палки 1</b>, вибери її у списку, потім те саме для <b>Палки 2</b>. «Блимнути» показує, яка з них яка.';
   if(isIOS)$('#noBt').innerHTML='Safari на iPhone не вміє Bluetooth. Відкрий цю сторінку в безкоштовному браузері <b>Bluefy</b> (є в App Store).';
@@ -609,7 +613,8 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
    який вони рахують самі. Повернувся — продовжується твоя анімація. */
 let handedOff=false;
 function handOff(){
-  if(BRIDGE||handedOff||S.bgMode==='-1')return;
+  // Android-додаток крутить анімації у фоні сам, віддавати палкам вбудований режим не треба
+  if(BRIDGE||handedOff||S.bgMode==='-1'||window.__svitloAlwaysOn)return;
   const m=S.bgMode==='mode'?mode:+S.bgMode;
   let n=0;
   slots.forEach(s=>{

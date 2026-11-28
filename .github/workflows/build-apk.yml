@@ -1,0 +1,82 @@
+# Builds the Android app (.apk) on every push to main and publishes it to GitHub Releases.
+# Signing: uses the SVITLO_KEYSTORE_B64 / SVITLO_KEYSTORE_PASSWORD secrets, so every
+# version installs over the previous one. Without them it falls back to a throwaway debug key.
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - apps.json
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-apk
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
+      - name: Put the control panel into the app
+        run: |
+          mkdir -p android/app/src/main/assets
+          cp ios/SvitloDuet/Web/ble-polyfill.js android/app/src/main/assets/ble-polyfill.js
+          # load the Bluetooth bridge before the page's own scripts
+          python3 - <<'EOF'
+          src = open("index.html", encoding="utf-8").read()
+          tag = '<script src="ble-polyfill.js"></script>'
+          i = src.find("<title>")
+          src = src[:i] + tag + "\n" + src[i:]
+          open("android/app/src/main/assets/index.html", "w", encoding="utf-8").write(src)
+          EOF
+
+      - name: Signing key
+        env:
+          KS_B64: ${{ secrets.SVITLO_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.SVITLO_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/svitlo.p12"
+            ALIAS=$(keytool -list -keystore "$RUNNER_TEMP/svitlo.p12" -storetype pkcs12 -storepass "$KS_PASS" | grep -i PrivateKeyEntry | head -n1 | cut -d, -f1)
+            echo "SVITLO_KEYSTORE_FILE=$RUNNER_TEMP/svitlo.p12" >> "$GITHUB_ENV"
+            echo "SVITLO_KEYSTORE_PASSWORD=$KS_PASS" >> "$GITHUB_ENV"
+            echo "SVITLO_KEY_ALIAS=$ALIAS" >> "$GITHUB_ENV"
+            echo "Signing with the release key (alias: $ALIAS)"
+          else
+            echo "::warning::No signing key in secrets: using a debug key, updates will need a reinstall"
+          fi
+
+      - name: Build APK
+        run: |
+          gradle -p android :app:assembleRelease \
+            -PversionCode=${{ github.run_number }} \
+            -PversionName=1.0.${{ github.run_number }} \
+            --no-daemon --stacktrace
+          cp android/app/build/outputs/apk/release/app-release.apk SvitloDuet.apk
+          ls -l SvitloDuet.apk
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="android-v1.0.${{ github.run_number }}"
+          gh release create "$TAG" SvitloDuet.apk \
+            --title "Світло Дует для Android 1.0.${{ github.run_number }}" \
+            --notes "APK для Android 7+. Завантаж на телефон і встанови поверх старої версії." \
+            --target "$GITHUB_SHA" \
+            --latest=false

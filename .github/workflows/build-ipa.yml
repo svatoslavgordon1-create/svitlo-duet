@@ -1,0 +1,84 @@
+# Builds an unsigned .ipa on every push to main, publishes it to GitHub Releases
+# and updates apps.json (AltStore / SideStore source) in the repository root.
+name: Build IPA
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - apps.json
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-ipa
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version
+        id: ver
+        run: |
+          echo "build=${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          echo "version=1.0.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: |
+          # the app shows the same control panel as the website
+          cp ../index.html SvitloDuet/Web/index.html
+          xcodegen generate
+
+      - name: Build (unsigned)
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project SvitloDuet.xcodeproj \
+            -target SvitloDuet \
+            -configuration Release \
+            -sdk iphoneos \
+            SYMROOT="$PWD/build" \
+            MARKETING_VERSION="${{ steps.ver.outputs.version }}" \
+            CURRENT_PROJECT_VERSION="${{ steps.ver.outputs.build }}" \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            build | tail -n 80
+
+      - name: Package .ipa
+        run: |
+          mkdir -p Payload
+          cp -R ios/build/Release-iphoneos/SvitloDuet.app Payload/
+          zip -qry SvitloDuet.ipa Payload
+          ls -l SvitloDuet.ipa
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v${{ steps.ver.outputs.version }}"
+          gh release create "$TAG" SvitloDuet.ipa \
+            --title "Світло Дует $TAG" \
+            --notes "Непідписана збірка ${{ steps.ver.outputs.version }} (коміт ${GITHUB_SHA::7}). Встановлюй через SideStore / AltStore." \
+            --target "$GITHUB_SHA"
+
+      - name: Update apps.json
+        run: |
+          URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/v${{ steps.ver.outputs.version }}/SvitloDuet.ipa"
+          python3 scripts/make_source.py "${{ steps.ver.outputs.version }}" "${{ steps.ver.outputs.build }}" SvitloDuet.ipa "$URL"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apps.json
+          git commit -m "apps.json: ${{ steps.ver.outputs.version }} [skip ci]"
+          git pull --rebase origin main
+          git push origin HEAD:main
