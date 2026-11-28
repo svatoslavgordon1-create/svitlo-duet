@@ -1,0 +1,43 @@
+{
+  "name": "Світло Дует",
+  "identifier": "io.github.svatoslavgordon1create.svitloduet.source",
+  "subtitle": "Оновлення додатка Світло Дует",
+  "sourceURL": "https://raw.githubusercontent.com/svatoslavgordon1-create/svitlo-duet/main/apps.json",
+  "iconURL": "https://raw.githubusercontent.com/svatoslavgordon1-create/svitlo-duet/main/ios/SvitloDuet/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
+  "tintColor": "7cf2d6",
+  "apps": [
+    {
+      "name": "Світло Дует",
+      "bundleIdentifier": "io.github.svatoslavgordon1create.svitloduet",
+      "developerName": "svatoslavgordon1-create",
+      "subtitle": "Пульт для двох LED-палок",
+      "localizedDescription": "Керує двома LED-палками MELK-OC21 через Bluetooth: 222 анімації, свій конструктор, улюблені, режим «під музику». Коли згортаєш додаток, палки переходять на свій вбудований ефект і продовжують світитися.",
+      "iconURL": "https://raw.githubusercontent.com/svatoslavgordon1-create/svitlo-duet/main/ios/SvitloDuet/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
+      "tintColor": "7cf2d6",
+      "category": "utilities",
+      "screenshotURLs": [],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {
+          "NSBluetoothAlwaysUsageDescription": "Підключення до LED-палок через Bluetooth."
+        }
+      },
+      "versions": [
+        {
+          "version": "1.0.1",
+          "buildVersion": "1",
+          "date": "2026-11-28T12:43:37+00:00",
+          "localizedDescription": "Збірка 1 з гілки main.",
+          "downloadURL": "https://github.com/svatoslavgordon1-create/svitlo-duet/releases/download/v1.0.1/SvitloDuet.ipa",
+          "size": 275393,
+          "minOSVersion": "15.0"
+        }
+      ],
+      "version": "1.0.1",
+      "versionDate": "2026-11-28T12:43:37+00:00",
+      "downloadURL": "https://github.com/svatoslavgordon1-create/svitlo-duet/releases/download/v1.0.1/SvitloDuet.ipa",
+      "size": 275393
+    }
+  ],
+  "news": []
+}
