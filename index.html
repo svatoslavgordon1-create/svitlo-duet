@@ -627,27 +627,31 @@ function pumpBridge(now){
 }
 const slotName=s=>s.dev&&names[s.dev.id]?names[s.dev.id]:s.dev?(s.dev.name||'Палка'):`Палка ${s.k+1}`;
 
+// повний запис UUID: деякі браузери (Bluefy на iPhone) не приймають короткі числа
+const U=n=>'0000'+n.toString(16).padStart(4,'0')+'-0000-1000-8000-00805f9b34fb';
+// помилка в читабельному вигляді, навіть якщо браузер повертає не Error
+const errText=e=>{if(e==null)return String(e);if(e.name||e.message)return (e.name||'Error')+': '+(e.message||'');if(typeof e==='string')return e;try{return JSON.stringify(e)}catch(_){return String(e)}};
 async function connectSlot(s){
   if(BRIDGE){bridgeConnect(s);return}
   if(!hasBt){$('#noBt').style.display='block';log('Bluetooth недоступний у цьому браузері (navigator.bluetooth відсутній)');toast('Bluetooth недоступний у цьому вікні');return}
   log('Відкриваю список пристроїв…');
-  const opt=SERV.map(x=>x[0]);
+  const opt=SERV.map(x=>U(x[0]));
   try{
     let dev;
     try{dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:opt})}
     catch(e){
       // деякі браузери (зокрема на iPhone) не приймають acceptAllDevices: шукаємо за назвою палки
-      if(e.name==='NotFoundError'&&/cancel/i.test(e.message))throw e;
-      log('Повний список недоступний ('+e.name+': '+e.message+'), шукаю за назвою MELK/ELK');
-      dev=await navigator.bluetooth.requestDevice({filters:[{namePrefix:'MELK'},{namePrefix:'ELK'},{namePrefix:'ELK-BLE'},{services:[0xfff0]}],optionalServices:opt});
+      if(e&&e.name==='NotFoundError'&&/cancel/i.test(e.message||''))throw e;
+      log('Повний список недоступний ('+errText(e)+'), шукаю за назвою MELK/ELK');
+      dev=await navigator.bluetooth.requestDevice({filters:[{namePrefix:'MELK'},{namePrefix:'ELK'},{services:[U(0xfff0)]}],optionalServices:opt});
     }
     log('Вибрано: '+(dev.name||dev.id));
     const other=slots.find(o=>o!==s&&o.dev&&o.dev.id===dev.id);
     if(other){toast('Ця палка вже підключена як '+slotName(other));return}
     await attach(s,dev);
   }catch(e){
-    log('Не підключилось: '+e.name+': '+e.message);
-    toast(/cancel/i.test(e.message)?'Вибір скасовано':'Помилка: '+e.message);
+    log('Не підключилось: '+errText(e));
+    toast(/cancel/i.test(errText(e))?'Вибір скасовано':'Помилка: '+errText(e));
     s.state=s.ok?'ok':'off';renderSlots();
   }
 }
@@ -656,7 +660,7 @@ async function attach(s,dev){
   if(!dev._duo){dev._duo=1;dev.addEventListener('gattserverdisconnected',()=>onDisc(dev))}
   log('Підключаюсь до '+(dev.name||'пристрою'));
   const gatt=await dev.gatt.connect();let ch=null;
-  for(const [sv,c] of SERV){try{ch=await (await gatt.getPrimaryService(sv)).getCharacteristic(c);log('Сервіс 0x'+sv.toString(16)+' знайдено');break}catch(_){}}
+  for(const [sv,c] of SERV){try{ch=await (await gatt.getPrimaryService(U(sv))).getCharacteristic(U(c));log('Сервіс 0x'+sv.toString(16)+' знайдено');break}catch(e){log('Сервіс 0x'+sv.toString(16)+': '+errText(e))}}
   if(!ch){log('Не знайшов відомого сервісу у '+(dev.name||'пристрою'));try{gatt.disconnect()}catch(_){}s.state='off';s.dev=null;renderSlots();toast('Це не схоже на LED-палку');return}
   s.ch=ch;s.noResp=!!(ch.properties&&ch.properties.writeWithoutResponse);s.ok=true;s.state='ok';s.retry=0;s.lastSent='';s.errs=0;
   s.q.push([0x7e,0x07,0x04,0xff,0x00,0x01,0x02,0x01,0xef]);
