@@ -51,7 +51,15 @@
   function Characteristic(dev, svc, uuid) {
     this.uuid = uuid;
     this.properties = { writeWithoutResponse: true, write: false, read: true };
-    this.writeValueWithoutResponse = function (v) { return call('write', { dev: dev, svc: svc, char: uuid, data: bytesOf(v) }); };
+    // fire-and-forget: the native side keeps only the newest frame per stick and sends it
+    // on its own writer thread, so the page never waits for a round trip (smoother on slow phones)
+    this.writeValueWithoutResponse = function (v) {
+      if (android) {
+        send({ id: 0, cmd: 'write', args: { dev: dev, svc: svc, char: uuid, data: bytesOf(v) } });
+        return Promise.resolve();
+      }
+      return call('write', { dev: dev, svc: svc, char: uuid, data: bytesOf(v) });
+    };
     this.writeValue = this.writeValueWithoutResponse;
   }
 

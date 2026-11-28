@@ -1061,7 +1061,8 @@ function pump(now){
   for(const s of slots){
     if(!s.ok||s.busy||!s.ch)continue;
     if(s.q.length){write(s,s.q.shift());continue}
-    if(s.pending&&now-s.lastT>=S.rate){const b=s.pending;s.lastSent=s.pendingKey;s.pending=null;write(s,b)}
+    // в Android-додатку кадр лише передається нативному потоку (той сам відкидає застарілі), тому можна частіше
+    if(s.pending&&now-s.lastT>=(window.__svitloAlwaysOn?Math.min(S.rate,20):S.rate)){const b=s.pending;s.lastSent=s.pendingKey;s.pending=null;write(s,b)}
   }
 }
 const targets=()=>S.target==='all'?slots:[slots[+S.target]].filter(Boolean);
@@ -1137,7 +1138,7 @@ function paintStage(){
     t.classList.remove('off');
     const r=c[0]|0,g=c[1]|0,b=c[2]|0,col=`rgb(${r},${g},${b})`;
     t.style.background=`linear-gradient(180deg,${col},rgba(${r},${g},${b},.85))`;
-    t.style.boxShadow=`0 0 18px 4px rgba(${r},${g},${b},.9),0 0 70px 24px rgba(${r},${g},${b},.35)`;
+    t.style.boxShadow=LITE?`0 0 16px 4px rgba(${r},${g},${b},.8)`:`0 0 18px 4px rgba(${r},${g},${b},.9),0 0 70px 24px rgba(${r},${g},${b},.35)`;
     const x=((k+.5)/slots.length*100).toFixed(1);
     amb.push(`radial-gradient(60% 75% at ${x}% 62%,rgba(${r},${g},${b},.28),transparent 70%)`);
     const lab=$('#tlab'+k);const txt=s.fx||'колір';if(lab.textContent!==txt)lab.textContent=txt;
@@ -1243,16 +1244,19 @@ function renderNow(){
 }
 
 /* живі мініатюри у картках + сцена */
-let lastPv=0;
+let lastPv=0,lastStage=0;
+// на телефоні (особливо старому) малюємо легше, щоб процесор лишався для кадрів палок
+const LITE=!!window.__svitloNative||(navigator.hardwareConcurrency||8)<=4;
 function uiLoop(now){
   requestAnimationFrame(uiLoop);
+  if(LITE&&now-lastStage<40)return;lastStage=now;
   paintStage();
-  const nowSw=$('#nowSw').children;slots.forEach((s,k)=>{const e=nowSw[k];if(!e)return;const c=s.color;if(c){const col=`rgb(${c[0]|0},${c[1]|0},${c[2]|0})`;e.style.background=col;e.style.boxShadow=`0 0 14px ${col}`}else{e.style.background='#222';e.style.boxShadow='none'}});
-  if(now-lastPv<45)return;lastPv=now;
+  const nowSw=$('#nowSw').children;slots.forEach((s,k)=>{const e=nowSw[k];if(!e)return;const c=s.color;if(c){const col=`rgb(${c[0]|0},${c[1]|0},${c[2]|0})`;e.style.background=col;e.style.boxShadow=LITE?'none':`0 0 14px ${col}`}else{e.style.background='#222';e.style.boxShadow='none'}});
+  if(now-lastPv<(LITE?160:45))return;lastPv=now;
   const P={c1:S.rbc?hsv(simT*.08):S.c1,c2:S.rbc?hsv(simT*.08+.5):S.c2,T:(performance.now()-fxStart)/1000};
   $('#grid').querySelectorAll('.card').forEach(c=>{
     if(!c._vis||!c._f)return;
-    for(let j=0;j<2;j++){let col;try{col=c._f.f(simT,j,2,P)}catch(e){col=BLACK}const r=clamp(col[0],0,255)|0,g=clamp(col[1],0,255)|0,b=clamp(col[2],0,255)|0;c._i[j].style.background=`rgb(${r},${g},${b})`;c._i[j].style.boxShadow=(r+g+b)>60?`0 0 8px rgba(${r},${g},${b},.8)`:'none'}
+    for(let j=0;j<2;j++){let col;try{col=c._f.f(simT,j,2,P)}catch(e){col=BLACK}const r=clamp(col[0],0,255)|0,g=clamp(col[1],0,255)|0,b=clamp(col[2],0,255)|0;c._i[j].style.background=`rgb(${r},${g},${b})`;c._i[j].style.boxShadow=(!LITE&&(r+g+b)>60)?`0 0 8px rgba(${r},${g},${b},.8)`:'none'}
   });
 }
 requestAnimationFrame(uiLoop);

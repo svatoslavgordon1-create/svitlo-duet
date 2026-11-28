@@ -15,6 +15,7 @@ import android.bluetooth.le.ScanResult
 import android.content.Context
 import android.os.Build
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.Looper
 import android.os.ParcelUuid
 import android.os.SystemClock
@@ -22,7 +23,10 @@ import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Collections
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
 
 /**
  * Android side of the navigator.bluetooth shim (assets/ble-polyfill.js).
@@ -37,15 +41,22 @@ class BleBridge(private val activity: MainActivity, private val web: WebView) {
     private val found = LinkedHashMap<String, BluetoothDevice>()
     private val names = HashMap<String, String>()
     private val stickLike = HashSet<String>()
-    private val gatts = HashMap<String, BluetoothGatt>()
-    private val ready = HashSet<String>()
+    // touched from the UI thread, the Bluetooth callbacks and the writer thread
+    private val gatts = ConcurrentHashMap<String, BluetoothGatt>()
+    private val ready: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
     private val connectReplies = HashMap<String, Int>()
-    private val busySince = HashMap<String, Long>()
+    private val busySince = ConcurrentHashMap<String, Long>()
 
     @JavascriptInterface
     fun post(json: String) {
+        // colour frames skip the (often busy) UI thread entirely
+        val m0 = try { JSONObject(json) } catch (_: Exception) { return }
+        if (m0.optString("cmd") == "write" && m0.optInt("id") == 0) {
+            try { queueWrite(m0.optJSONObject("args") ?: JSONObject()) } catch (_: Exception) {}
+            return
+        }
         main.post {
-            val m = JSONObject(json)
+            val m = m0
             val id = m.getInt("id")
             try {
                 handle(id, m.getString("cmd"), m.optJSONObject("args") ?: JSONObject())
@@ -152,6 +163,7 @@ class BleBridge(private val activity: MainActivity, private val web: WebView) {
                 } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
                     ready -= addr
                     busySince.remove(addr)
+                    writeChar.remove(addr); latest.remove(addr); urgent.remove(addr)
                     if (gatts[addr] === g) gatts.remove(addr)
                     try { g.close() } catch (_: Exception) {}
                     connectReplies.remove(addr)?.let { reply(it, false, "NetworkError: disconnected (status $status)") }
@@ -172,7 +184,8 @@ class BleBridge(private val activity: MainActivity, private val web: WebView) {
 
         override fun onCharacteristicWrite(g: BluetoothGatt, c: BluetoothGattCharacteristic, status: Int) {
             val addr = g.device.address
-            main.post { busySince.remove(addr) }
+            busySince.remove(addr)
+            schedulePump(addr, 0)   // the stick is ready: send the newest frame right away
         }
     }
 
@@ -215,38 +228,71 @@ class BleBridge(private val activity: MainActivity, private val web: WebView) {
         return service(addr, svc)?.getCharacteristic(u)
     }
 
-    private fun write(a: JSONObject, id: Int) {
+    // ---------- smooth writes ----------
+    // Colour frames never wait for the UI thread or for a reply: the page hands over frames,
+    // this writer thread keeps only the newest one per stick and sends it as soon as the
+    // previous write is done (≈ the stick's own pace, up to ~50 frames per second).
+    private val writerThread = HandlerThread("svitlo-ble-writer").apply { start() }
+    private val writer = Handler(writerThread.looper)
+    private val latest = ConcurrentHashMap<String, ByteArray>()
+    private val urgent = ConcurrentHashMap<String, ConcurrentLinkedQueue<ByteArray>>()
+    private val writeChar = ConcurrentHashMap<String, BluetoothGattCharacteristic>()
+    private val pumpQueued = ConcurrentHashMap<String, Boolean>()
+
+    private fun queueWrite(a: JSONObject): Boolean {
         val addr = a.getString("dev")
-        val g = gatts[addr]
-        val ch = characteristic(addr, a.opt("svc"), a.opt("char"))
-        if (g == null || ch == null || addr !in ready) {
-            reply(id, false, "NetworkError: not connected")
-            return
-        }
+        val ch = writeChar[addr] ?: characteristic(addr, a.opt("svc"), a.opt("char"))?.also { writeChar[addr] = it }
+        if (ch == null || addr !in ready) return false
         val arr: JSONArray = a.getJSONArray("data")
         val bytes = ByteArray(arr.length()) { arr.getInt(it).toByte() }
         val isColour = bytes.size > 3 && bytes[2] == 0x05.toByte()
+        if (isColour) latest[addr] = bytes                                  // older unsent frames are simply replaced
+        else urgent.getOrPut(addr) { ConcurrentLinkedQueue() }.add(bytes)   // power, modes, brightness: never dropped
+        schedulePump(addr, 0)
+        return true
+    }
+
+    private fun schedulePump(addr: String, delayMs: Long) {
+        if (pumpQueued.putIfAbsent(addr, true) != null) return
+        writer.postDelayed({ pumpQueued.remove(addr); pump(addr) }, delayMs)
+    }
+
+    private fun pump(addr: String) {
+        val g = gatts[addr] ?: return
+        val ch = writeChar[addr] ?: return
+        if (addr !in ready) return
         val since = busySince[addr]
-        // Android allows one GATT operation at a time: if the previous frame is still going, skip this colour frame
-        if (since != null && SystemClock.elapsedRealtime() - since < 250 && isColour) {
-            reply(id, true, null)
-            return
-        }
+        val now = SystemClock.elapsedRealtime()
+        // one GATT operation at a time; if the stack never confirms, give up waiting after 60 ms
+        if (since != null && now - since < 60) { schedulePump(addr, 8); return }
+        val bytes = urgent[addr]?.poll() ?: latest.remove(addr) ?: return
         val noResp = ch.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE != 0
         val type = if (noResp) BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE else BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
-        busySince[addr] = SystemClock.elapsedRealtime()
-        val ok = if (Build.VERSION.SDK_INT >= 33) {
-            g.writeCharacteristic(ch, bytes, type) == BluetoothGatt.GATT_SUCCESS
-        } else {
-            @Suppress("DEPRECATION")
-            run {
-                ch.writeType = type
-                ch.value = bytes
-                g.writeCharacteristic(ch)
+        busySince[addr] = now
+        val ok = try {
+            if (Build.VERSION.SDK_INT >= 33) {
+                g.writeCharacteristic(ch, bytes, type) == BluetoothGatt.GATT_SUCCESS
+            } else {
+                @Suppress("DEPRECATION")
+                run {
+                    ch.writeType = type
+                    ch.value = bytes
+                    g.writeCharacteristic(ch)
+                }
             }
+        } catch (_: Exception) { false }
+        if (!ok) {
+            busySince.remove(addr)
+            // the stack was busy: put the frame back (unless a newer one arrived) and retry shortly
+            if (bytes.size > 3 && bytes[2] == 0x05.toByte()) latest.putIfAbsent(addr, bytes) else urgent[addr]?.add(bytes)
+            schedulePump(addr, 6)
+        } else if (latest.containsKey(addr) || urgent[addr]?.isNotEmpty() == true) {
+            schedulePump(addr, 4)
         }
-        if (!ok) busySince.remove(addr)
-        reply(id, true, null)
+    }
+
+    private fun write(a: JSONObject, id: Int) {
+        if (queueWrite(a)) reply(id, true, null) else reply(id, false, "NetworkError: not connected")
     }
 
     // ---------- answers to the page ----------
