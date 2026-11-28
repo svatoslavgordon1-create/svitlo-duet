@@ -250,6 +250,16 @@ select.inp{width:100%}
   <label class="tog"><span>🌈 Веселка замість моїх кольорів<small>усі анімації «Мій колір» плавно йдуть по веселці</small></span><span class="sw"><input type="checkbox" id="rbc"><span></span></span></label>
 
   <h3>Автоматика</h3>
+  <div class="ctl"><label for="bgMode">Коли виходиш з браузера на телефоні</label>
+    <select class="inp" id="bgMode">
+      <option value="138">Палки самі: плавна веселка</option>
+      <option value="137">Палки самі: плавно 3 кольори</option>
+      <option value="136">Палки самі: стрибки 7 кольорів</option>
+      <option value="149">Палки самі: мерехтіння 7 кольорів</option>
+      <option value="mode">Палки самі: режим з «Режимів контролера»</option>
+      <option value="-1">Завмерти на поточному кольорі</option>
+    </select></div>
+  <p class="muted" style="margin-top:-6px">Телефон зупиняє сторінку, коли з неї виходиш. Тоді палки переходять на свій вбудований ефект, а коли повертаєшся, продовжується твоя анімація.</p>
   <label class="tog"><span>Авто-мікс<small>сама міняє анімацію з поточного списку</small></span><span class="sw"><input type="checkbox" id="auto"><span></span></span></label>
   <div class="ctl"><label for="autoSec">Міняти кожні <output id="autoO"></output></label><input type="range" id="autoSec" min="5" max="180" step="5"></div>
   <label class="tog"><span>🎵 Під музику<small>яскравість стрибає від звуку з мікрофона</small></span><span class="sw"><input type="checkbox" id="music"><span></span></span></label>
@@ -549,7 +559,7 @@ rebuildCustoms();
 const S={
   speed:store.get('speed',100),bri:store.get('bri',100),rate:store.get('rate',30),
   c1:hex2(store.get('c1','#8b00ff')),c2:hex2(store.get('c2','#00e5ff')),
-  sync:store.get('sync',false),rbc:store.get('rbc',false),gamma:store.get('gamma',true),target:'all',
+  sync:store.get('sync',false),rbc:store.get('rbc',false),bgMode:String(store.get('bgMode','138')),gamma:store.get('gamma',true),target:'all',
   auto:false,autoSec:store.get('autoSec',30),music:false,sens:store.get('sens',100),
   favs:new Set(store.get('favs',[])),cat:store.get('cat','Усі'),q:''
 };
@@ -594,6 +604,27 @@ if(!hasBt&&!viaHttp)$('#noBt').style.display='block';
 let wakeLock=null;
 async function keepAwake(){try{if(navigator.wakeLock&&!wakeLock){wakeLock=await navigator.wakeLock.request('screen');wakeLock.addEventListener('release',()=>{wakeLock=null})}}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&slots.some(s=>s.ok))keepAwake()});
+
+/* Коли браузер іде у фон (телефон його «заморожує»), палки переходять на вбудований режим,
+   який вони рахують самі. Повернувся — продовжується твоя анімація. */
+let handedOff=false;
+function handOff(){
+  if(BRIDGE||handedOff||S.bgMode==='-1')return;
+  const m=S.bgMode==='mode'?mode:+S.bgMode;
+  let n=0;
+  slots.forEach(s=>{
+    if(!s.ok||!s.ch||s.ch===true)return;
+    s.pending=null;
+    const b=new Uint8Array([0x7e,0x07,0x03,m,0x03,0xff,0xff,0x00,0xef]);
+    try{const p=(s.noResp&&s.ch.writeValueWithoutResponse)?s.ch.writeValueWithoutResponse(b):s.ch.writeValue(b);p&&p.catch&&p.catch(()=>{})}catch(e){}
+    n++;
+  });
+  if(n){handedOff=true;log('Вийшов з браузера: палки на вбудованому режимі 0x'+m.toString(16))}
+}
+function takeBack(){if(!handedOff)return;handedOff=false;slots.forEach(s=>{s.lastSent=''});log('Повернувся: продовжую анімацію')}
+document.addEventListener('visibilitychange',()=>{document.visibilityState==='hidden'?handOff():takeBack()});
+window.addEventListener('pagehide',handOff);
+window.addEventListener('pageshow',takeBack);
 
 /* ---- Міст через Windows (launch.ps1): пише в палки напряму через Bluetooth Windows ---- */
 let BRIDGE=false,bdevs=[],bBusy=false,lastPing=0;
@@ -769,7 +800,7 @@ function frame(){
     if(!c){s.color=null;return}
     const kk=(now<s.flash?1:S.bri/100*ml);
     c=[clamp(c[0]*kk,0,255),clamp(c[1]*kk,0,255),clamp(c[2]*kk,0,255)];
-    s.color=c;queueColor(s,c);
+    s.color=c;if(!handedOff)queueColor(s,c);
   });
   pump(now);
   if(S.auto&&now-lastMix>S.autoSec*1000){lastMix=now;randomFx(true)}
@@ -940,6 +971,7 @@ bindRange('bri','bri',v=>v+'%');
 bindRange('rate','rate',v=>v+' мс');
 bindRange('autoSec','autoSec',v=>v+' с');
 bindRange('sens','sens',v=>v+'%');
+const bgEl=$('#bgMode');bgEl.value=S.bgMode;if(!bgEl.value){bgEl.value='138';S.bgMode='138'}bgEl.onchange=()=>{S.bgMode=bgEl.value;store.set('bgMode',S.bgMode)};
 const rbcEl=$('#rbc');rbcEl.checked=S.rbc;rbcEl.onchange=()=>{S.rbc=rbcEl.checked;store.set('rbc',S.rbc)};
 const sy=$('#sync');sy.checked=S.sync;sy.onchange=()=>{S.sync=sy.checked;store.set('sync',S.sync)};
 const ga=$('#gamma');ga.checked=S.gamma;ga.onchange=()=>{S.gamma=ga.checked;store.set('gamma',S.gamma);slots.forEach(s=>s.lastSent='')};
