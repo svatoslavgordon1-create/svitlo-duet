@@ -200,6 +200,7 @@ select.inp{width:100%}
 <div class="main">
 <!-- ===== LEFT: sticks ===== -->
 <aside class="col left">
+  <div class="row" id="updBar" style="display:none;margin:0 0 12px;padding:10px 12px;border-radius:14px;background:#13332c;color:#c9fff1;font-size:14px;justify-content:space-between">🔄 Є нова версія пульта <button class="sb prim" id="updGo">Оновити</button></div>
   <div class="alert" id="noBt">Цей браузер не бачить Bluetooth. Запусти програму файлом <b>«Запустити Світло Дует.bat»</b> (він відкриває Chrome або Edge) і перевір, що Bluetooth на ПК увімкнений.</div>
   <div class="stage" id="stage"><div class="amb" id="amb"></div><div class="floor"></div></div>
   <div style="height:8px"></div>
@@ -1710,8 +1711,32 @@ function renderKeyBox(){
 }
 $('#aiProv').onchange=e=>{store.set('aiProv',e.target.value);renderKeyBox()};
 $('#aiKeySave').onclick=()=>{const v=$('#aiKey').value.trim();store.set(keyName(),v);if(aiProv()==='gemini')store.set('gemModel','');toast(v?'Ключ збережено на цьому пристрої':'Ключ видалено')};
+// особиста збірка застосунку може принести ключ із собою (window.__svitloConfig від Android-частини)
+(function(){
+  const cfg=window.__svitloConfig||{};
+  if(cfg.geminiKey&&!store.get('aiKeyGemini','')){store.set('aiKeyGemini',String(cfg.geminiKey).trim());store.set('aiProv','gemini');log('Ключ Gemini взято з особистої збірки застосунку')}
+})();
 renderKeyBox();
 if(!store.get(keyName(),''))$('#aiKeyBox').open=true;
+
+/* ---------- автооновлення: застосунок довго живе у фоні, тому сам перевіряє, чи є нова версія сторінки ---------- */
+const APP_VERSION='2026-12-05.083027';
+async function checkUpdate(quiet){
+  if(!/^https?:/.test(location.protocol)||viaHttp)return;
+  try{
+    const r=await fetch(location.origin+location.pathname+'?check='+Date.now(),{cache:'no-store'});
+    const m=/const APP_VERSION='2026-12-05.083027']+)'/.exec(await r.text());
+    if(m&&m[1]!==APP_VERSION){
+      log('Є нова версія: '+m[1]);
+      const b=$('#updBar');b.style.display='flex';
+    }else if(!quiet)toast('У тебе остання версія');
+  }catch(e){}
+}
+window.__svitloCheckUpdate=()=>checkUpdate(true);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkUpdate(true)});
+setInterval(()=>checkUpdate(true),15*60*1000);
+setTimeout(()=>checkUpdate(true),4000);
+$('#updGo').onclick=()=>{location.replace(location.origin+location.pathname+'?v='+Date.now())};
 
 /* клавіатура */
 document.addEventListener('keydown',e=>{

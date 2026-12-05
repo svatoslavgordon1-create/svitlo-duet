@@ -15,6 +15,9 @@ android {
         targetSdk = 34
         versionCode = (project.findProperty("versionCode") as String?)?.toInt() ?: 1
         versionName = (project.findProperty("versionName") as String?) ?: "1.0"
+        // empty in public builds; the owner's private build passes -PgeminiKey=... so the key arrives preinstalled
+        val geminiKey = ((project.findProperty("geminiKey") as String?) ?: "").replace("\"", "")
+        buildConfigField("String", "GEMINI_KEY", "\"$geminiKey\"")
     }
 
     signingConfigs {
@@ -35,6 +38,10 @@ android {
             isMinifyEnabled = false
             signingConfig = if (keystoreFile != null) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
         }
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     compileOptions {

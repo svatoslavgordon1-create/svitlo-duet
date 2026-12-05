@@ -10,6 +10,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
+import android.os.SystemClock
+import org.json.JSONObject
 import android.provider.Settings
 import android.view.WindowManager
 import android.webkit.PermissionRequest
@@ -93,11 +95,29 @@ class MainActivity : Activity() {
      */
     private fun loadPanel() {
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            // the owner's private build carries the Gemini key, so the page gets it without typing
+            val cfg = "window.__svitloConfig={geminiKey:" + JSONObject.quote(BuildConfig.GEMINI_KEY) + "};\n"
             val js = assets.open("ble-polyfill.js").bufferedReader().use { it.readText() }
-            WebViewCompat.addDocumentStartJavaScript(web, js, setOf(REMOTE_ORIGIN))
-            web.loadUrl(REMOTE_URL)
+            WebViewCompat.addDocumentStartJavaScript(web, cfg + js, setOf(REMOTE_ORIGIN))
+            loadedAt = SystemClock.elapsedRealtime()
+            web.loadUrl(freshUrl())          // a fresh copy every launch, never a stale cached one
         } else {
             useLocal()
+        }
+    }
+
+    private var loadedAt = 0L
+    private fun freshUrl() = REMOTE_URL + "?v=" + System.currentTimeMillis() / 60000
+
+    // the app lives on in the background (foreground service), so check for a newer panel when it comes back
+    override fun onResume() {
+        super.onResume()
+        if (!usingLocal && loadedAt != 0L) {
+            if (SystemClock.elapsedRealtime() - loadedAt > 6 * 60 * 60 * 1000L) {
+                loadedAt = SystemClock.elapsedRealtime(); web.loadUrl(freshUrl())
+            } else {
+                web.evaluateJavascript("window.__svitloCheckUpdate&&window.__svitloCheckUpdate()", null)
+            }
         }
     }
 
