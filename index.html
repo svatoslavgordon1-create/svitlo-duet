@@ -1720,12 +1720,12 @@ renderKeyBox();
 if(!store.get(keyName(),''))$('#aiKeyBox').open=true;
 
 /* ---------- автооновлення: застосунок довго живе у фоні, тому сам перевіряє, чи є нова версія сторінки ---------- */
-const APP_VERSION='2026-12-05.083027';
+const APP_VERSION='2026-12-05.091434';
 async function checkUpdate(quiet){
   if(!/^https?:/.test(location.protocol)||viaHttp)return;
   try{
     const r=await fetch(location.origin+location.pathname+'?check='+Date.now(),{cache:'no-store'});
-    const m=/const APP_VERSION='2026-12-05.083027']+)'/.exec(await r.text());
+    const m=new RegExp('APP_'+'VERSION=.([0-9.-]+).').exec(await r.text());   // built from parts so publish.ps1 never rewrites it
     if(m&&m[1]!==APP_VERSION){
       log('Є нова версія: '+m[1]);
       const b=$('#updBar');b.style.display='flex';

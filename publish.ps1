@@ -7,7 +7,7 @@ Set-Location $PSScriptRoot
 $utf8 = New-Object System.Text.UTF8Encoding $false
 $src = [System.IO.File]::ReadAllText((Join-Path (Split-Path $PSScriptRoot) 'index.html'), $utf8)
 $stamp = (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd.HHmmss')
-$src = [regex]::Replace($src, "const APP_VERSION='[^']*'", "const APP_VERSION='$stamp'")
+$src = [regex]::Replace($src, "(?m)^const APP_VERSION='[0-9.-]*';", "const APP_VERSION='$stamp';")
 [System.IO.File]::WriteAllText((Join-Path $PSScriptRoot 'index.html'), $src, $utf8)
 git add -A
 git commit -q -m "$msg`n`nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
