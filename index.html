@@ -893,7 +893,7 @@ rebuildCustoms();
 const S={
   speed:store.get('speed',100),bri:store.get('bri',100),rate:store.get('rate',30),
   c1:hex2(store.get('c1','#8b00ff')),c2:hex2(store.get('c2','#00e5ff')),
-  sync:store.get('sync',false),rbc:store.get('rbc',false),smooth:store.get('smooth',35),onAnim:store.get('onAnim','sunrise'),offAnim:store.get('offAnim','sunrise'),bgMode:String(store.get('bgMode','138')),gamma:store.get('gamma',true),target:'all',
+  sync:store.get('sync',false),rbc:store.get('rbc',false),smooth:store.get('smooth',35),onAnim:store.get('onAnim','sunrise'),offAnim:store.get('offAnim','sunrise'),bgMode:String(store.get('bgMode','138')),gamma:store.get('gamma2',false),target:'all',
   auto:false,autoSec:store.get('autoSec',30),music:false,sens:store.get('sens',100),
   favs:new Set(store.get('favs',[])),cat:store.get('cat','Усі'),q:''
 };
@@ -1388,7 +1388,7 @@ bindRange('sens','sens',v=>v+'%');
 const bgEl=$('#bgMode');bgEl.value=S.bgMode;if(!bgEl.value){bgEl.value='138';S.bgMode='138'}bgEl.onchange=()=>{S.bgMode=bgEl.value;store.set('bgMode',S.bgMode)};
 const rbcEl=$('#rbc');rbcEl.checked=S.rbc;rbcEl.onchange=()=>{S.rbc=rbcEl.checked;store.set('rbc',S.rbc)};
 const sy=$('#sync');sy.checked=S.sync;sy.onchange=()=>{S.sync=sy.checked;store.set('sync',S.sync)};
-const ga=$('#gamma');ga.checked=S.gamma;ga.onchange=()=>{S.gamma=ga.checked;store.set('gamma',S.gamma);slots.forEach(s=>s.lastSent='')};
+const ga=$('#gamma');ga.checked=S.gamma;ga.onchange=()=>{S.gamma=ga.checked;store.set('gamma2',S.gamma);slots.forEach(s=>s.lastSent='')};
 $('#auto').onchange=e=>{S.auto=e.target.checked;lastMix=performance.now();toast(S.auto?'Авто-мікс увімкнено':'Авто-мікс вимкнено')};
 $('#music').onchange=async e=>{if(e.target.checked){S.music=await startMusic();e.target.checked=S.music}else{S.music=false;stopMusic()}};
 
@@ -1706,7 +1706,7 @@ function renderKeyBox(){
   $('#aiKey').placeholder=g?'AIza…':'sk-ant-…';
   $('#aiKey').value=store.get(keyName(),'');
   $('#aiKeyHelp').innerHTML=g
-    ?'Безкоштовний ключ: відкрий <b>aistudio.google.com</b>, увійди Google-акаунтом, натисни <b>Get API key → Create API key</b> і скопіюй ключ (починається з AIza). Безкоштовно є денний ліміт запитів; якщо він закінчиться, спробуй завтра.'
+    ?'Безкоштовний ключ: відкрий <b>aistudio.google.com</b>, увійди Google-акаунтом, натисни <b>Get API key → Create API key</b> і скопіюй ключ (починається з AIza або AQ.). Безкоштовно є денний ліміт запитів; якщо він закінчиться, спробуй завтра.'
     :'Платний ключ Claude API з <b>console.anthropic.com</b> → API Keys (починається з sk-ant-). Кожен сценарій коштує кілька центів з балансу твого акаунта.';
 }
 $('#aiProv').onchange=e=>{store.set('aiProv',e.target.value);renderKeyBox()};
@@ -1720,7 +1720,7 @@ renderKeyBox();
 if(!store.get(keyName(),''))$('#aiKeyBox').open=true;
 
 /* ---------- автооновлення: застосунок довго живе у фоні, тому сам перевіряє, чи є нова версія сторінки ---------- */
-const APP_VERSION='2026-12-05.091434';
+const APP_VERSION='2026-12-05.094242';
 async function checkUpdate(quiet){
   if(!/^https?:/.test(location.protocol)||viaHttp)return;
   try{
