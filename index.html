@@ -250,6 +250,19 @@ select.inp{width:100%}
     </details>
   </div>
 
+  <h3>🎤 Шоу «Голос»</h3>
+  <div class="ai">
+    <input class="inp" id="showSong" placeholder="Пісня: «Jamala — 1944», «Queen — Bohemian Rhapsody»" autocomplete="off">
+    <div class="row" style="margin-top:8px"><button class="sb prim" id="showPrep">🔍 Підготувати шоу</button></div>
+    <p class="muted" id="showOut" style="margin:8px 0 0"></p>
+    <div class="row" id="showCtl" style="display:none;margin-top:8px">
+      <button class="sb prim" id="showStart">▶ Старт шоу</button>
+      <a class="sb" id="showSpot" target="_blank" rel="noopener" style="text-decoration:none">🎧 Знайти в Spotify</a>
+      <button class="sb" id="showStop">■ Стоп</button>
+    </div>
+    <p class="muted" style="margin:8px 0 0">Нейромережа знаходить пісню в інтернеті (темп, тривалість, де приспіви й кульмінація) і ставить світлове шоу на всю пісню. Старт: 6 секунд «виходу на сцену» з прожекторами, потім команда «Вмикай пісню!». Палки слухають музику через мікрофон і спалахують на ударах.</p>
+  </div>
+
   <h3>Куди застосовувати</h3>
   <div class="seg" id="target"></div>
   <label class="tog"><span>Синхронно<small>обидві палки світять однаково</small></span><span class="sw"><input type="checkbox" id="sync"><span></span></span></label>
@@ -258,6 +271,10 @@ select.inp{width:100%}
   <div class="ctl"><label for="speed">Швидкість <output id="speedO"></output></label><input type="range" id="speed" min="10" max="400" step="5"></div>
   <div class="ctl"><label for="bri">Яскравість <output id="briO"></output></label><input type="range" id="bri" min="2" max="100"></div>
   <div class="ctl"><label for="smooth">Плавність переходів <output id="smoothO"></output></label><input type="range" id="smooth" min="0" max="100" step="5"></div>
+  <div class="row" style="gap:10px">
+    <div class="ctl" style="flex:1;min-width:130px;margin:6px 0"><label for="onAnim">Увімкнення</label><select class="inp" id="onAnim"></select></div>
+    <div class="ctl" style="flex:1;min-width:130px;margin:6px 0"><label for="offAnim">Вимкнення</label><select class="inp" id="offAnim"></select></div>
+  </div>
 
   <h3>Мої кольори</h3>
   <div class="colors">
@@ -700,7 +717,9 @@ const BASE_COUNT=FX.length;
    передаються часом: комета спершу на палці 1, потім на палці 2, хвіст згасає.
    Ту саму специфікацію виконує Kotlin-двигун у Світло ТВ (ScenarioEngine.kt).
    ===================================================================== */
-const SCN_LAYERS=['glow','pulse','comet','flash','flicker','sparkle','wave'];
+const SCN_LAYERS=['glow','pulse','comet','flash','flicker','sparkle','wave','onbeat'];
+// живий звук з мікрофона: рівень 0..1 і момент останнього удару (оновлює musicLevel)
+const AUD={on:false,level:0,beatAt:-1e9,beats:0,now:0};
 const SCN_BLENDS=['max','add','over'];
 const num=(v,d,a,b)=>{v=+v;if(!isFinite(v))v=d;return Math.min(b,Math.max(a,v))};
 const hexOk=s=>typeof s==='string'&&/^#[0-9a-fA-F]{6}$/.test(s.trim());
@@ -710,12 +729,13 @@ function sanitizeScenario(raw){
   const out={
     name:String(s.name||'Сценарій').slice(0,40),
     explanation:String(s.explanation||'').slice(0,300),
-    loop_ms:Math.round(num(s.loop_ms,8000,500,120000)),
+    loop_ms:Math.round(num(s.loop_ms,8000,500,900000)),   // до 15 хв: таймлайн на всю пісню
     background:hexOk(s.background)?s.background.trim():'#000000',
     brightness:Math.round(num(s.brightness,90,5,100)),
-    layers:[]
+    layers:[],
+    show:!!s.show,song:String(s.song||'').slice(0,80),artist:String(s.artist||'').slice(0,80),bpm:num(s.bpm,0,0,300)
   };
-  for(const L of (Array.isArray(s.layers)?s.layers:[]).slice(0,6)){
+  for(const L of (Array.isArray(s.layers)?s.layers:[]).slice(0,out.show?24:8)){
     if(!L||!SCN_LAYERS.includes(L.type))continue;
     const colors=(Array.isArray(L.colors)?L.colors:[]).filter(hexOk).slice(0,7).map(x=>x.trim());
     if(!colors.length)colors.push('#ffffff');
@@ -748,7 +768,8 @@ function sanitizeScenario(raw){
       random:L.random!==false,
       speed:num(L.speed,1,0.05,10),
       depth:num(L.depth,0.6,0,1),
-      density:num(L.density,0.3,0,1)
+      density:num(L.density,0.3,0,1),
+      audio:num(L.audio,0,0,1)          // 0 — не слухає звук, 1 — повністю залежить від гучності
     });
   }
   if(!out.layers.length)out.layers.push(sanitizeScenario({layers:[{type:'glow',colors:['#ff6a00','#ffd200'],cycle_ms:6000}]}).layers[0]);
@@ -817,6 +838,12 @@ function layerColor(L,i,t,pc){
       const s=L.speed,k=noise(t/1000*6*s+i*31)*.6+noise(t/1000*17*s+i*7)*.4;
       return [n>1?palLin(C,k):C[0],(1-L.depth)+L.depth*k];
     }
+    case 'onbeat':{
+      // спалах на кожен удар у музиці (мікрофон); без мікрофона — рівномірно в темпі period_ms
+      let x,k;
+      if(AUD.on){x=AUD.now-AUD.beatAt;k=AUD.beats}else{k=floor(t/L.period_ms);x=t-k*L.period_ms}
+      return [C[((k%n)+n)%n],envelope(x,Math.min(L.attack_ms,40),L.hold_ms,L.decay_ms)];
+    }
     case 'sparkle':{
       let v=0,c=C[0];
       const slot=Math.max(30,L.flash_ms);
@@ -834,7 +861,9 @@ function scenarioColor(s,i,tSec){
   let out=hex2(s.background);
   for(const L of s.layers){
     if(tl<L.start_ms||tl>L.end_ms)continue;
-    const [c,v0]=layerColor(L,i,t,tl),v=clamp(v0)*L.intensity;
+    let [c,v0]=layerColor(L,i,t,tl);
+    if(L.audio>0&&AUD.on)v0*=(1-L.audio)+L.audio*AUD.level;
+    const v=clamp(v0)*L.intensity;
     if(v<=0)continue;
     if(L.blend==='add')out=out.map((x,j)=>Math.min(255,x+c[j]*v));
     else if(L.blend==='over')out=mix(out,c,v);
@@ -848,7 +877,8 @@ let customs=store.get('customs',[]);
 let scenarios=store.get('scenarios',[]);          // локальна база ШІ-сценаріїв
 const SC='ШІ-сценарії';
 function buildCustom(c){const p=c.pal.map(hex2);return {n:c.name,cat:'Мої',custom:1,f:PAT[c.pat][1](p,c.spd/100,c.off/100)}}
-function buildScenario(s){const z=sanitizeScenario(s);return {n:z.name,cat:SC,custom:1,scn:z,f:(t,i)=>scenarioColor(z,i,t)}}
+// шоу йде в реальному часі від натискання «Старт» (синхронно з піснею), звичайні сценарії — у темпі «Швидкості»
+function buildScenario(s){const z=sanitizeScenario(s);return {n:z.name,cat:SC,custom:1,scn:z,rt:z.show?1:0,f:(t,i,n,P)=>scenarioColor(z,i,z.show&&P?P.T:t)}}
 function rebuildCustoms(){
   FX.length=BASE_COUNT;for(const k in FXBY)if(FXBY[k].custom)delete FXBY[k];
   customs.forEach(c=>{if(!PAT[c.pat])return;const e=buildCustom(c);FX.push(e);FXBY[e.n]=e});
@@ -862,7 +892,7 @@ rebuildCustoms();
 const S={
   speed:store.get('speed',100),bri:store.get('bri',100),rate:store.get('rate',30),
   c1:hex2(store.get('c1','#8b00ff')),c2:hex2(store.get('c2','#00e5ff')),
-  sync:store.get('sync',false),rbc:store.get('rbc',false),smooth:store.get('smooth',35),bgMode:String(store.get('bgMode','138')),gamma:store.get('gamma',true),target:'all',
+  sync:store.get('sync',false),rbc:store.get('rbc',false),smooth:store.get('smooth',35),onAnim:store.get('onAnim','sunrise'),offAnim:store.get('offAnim','sunrise'),bgMode:String(store.get('bgMode','138')),gamma:store.get('gamma',true),target:'all',
   auto:false,autoSec:store.get('autoSec',30),music:false,sens:store.get('sens',100),
   favs:new Set(store.get('favs',[])),cat:store.get('cat','Усі'),q:''
 };
@@ -1024,7 +1054,7 @@ async function attach(s,dev){
   s.q.push([0x7e,0x04,0x01,100,0x01,0xff,0x02,0x01,0xef]);
   const known=store.get('known',[]);if(!known.includes(dev.id)){known.push(dev.id);store.set('known',known)}
   const map=store.get('slotDev',[]);map[s.k]=dev.id;store.set('slotDev',map);
-  renderSlots();toast(slotName(s)+' підключена');keepAwake();
+  renderSlots();toast(slotName(s)+' підключена');keepAwake();startTrans('in',[s]);
 }
 function onDisc(dev){
   const s=slots.find(x=>x.dev===dev);if(!s)return;
@@ -1086,7 +1116,7 @@ const cmdTo=(list,b)=>list.forEach(s=>{if(s.ok)s.q.push(b)});
 /* =====================================================================
    МУЗИКА
    ===================================================================== */
-let an=null,abuf=null,lvl=1,peak=.02,mstream=null;
+let an=null,abuf=null,lvl=1,peak=.02,mstream=null,energyAvg=0;
 async function startMusic(){
   try{
     mstream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
@@ -1094,16 +1124,67 @@ async function startMusic(){
     toast('Слухаю музику');return true;
   }catch(e){toast('Немає доступу до мікрофона');log('Мікрофон: '+e.message);return false}
 }
-function stopMusic(){if(mstream)mstream.getTracks().forEach(t=>t.stop());an=null;mstream=null}
+function stopMusic(){if(mstream)mstream.getTracks().forEach(t=>t.stop());an=null;mstream=null;AUD.on=false}
 function musicLevel(){
   if(!an)return 1;an.getFloatTimeDomainData(abuf);let q=0;for(let j=0;j<abuf.length;j++)q+=abuf[j]*abuf[j];
   const rms=Math.sqrt(q/abuf.length);peak=Math.max(rms,peak*.997,.004);
-  const tgt=clamp(Math.pow(rms/peak,1.6)*S.sens/100);lvl=tgt>lvl?tgt:lvl*.86+tgt*.14;return .06+.94*lvl;
+  const tgt=clamp(Math.pow(rms/peak,1.6)*S.sens/100);lvl=tgt>lvl?tgt:lvl*.86+tgt*.14;
+  // удар: різкий стрибок гучності над середнім рівнем, не частіше ніж раз на 220 мс
+  const now=performance.now();energyAvg=energyAvg*.93+rms*.07;
+  if(rms>energyAvg*1.45&&rms>peak*.25&&now-AUD.beatAt>220){AUD.beatAt=now;AUD.beats++}
+  AUD.on=true;AUD.level=lvl;AUD.now=now;
+  return .06+.94*lvl;
 }
 
 /* =====================================================================
    ГОЛОВНИЙ ЦИКЛ
    ===================================================================== */
+/* =====================================================================
+   АНІМАЦІЇ УВІМКНЕННЯ / ВИМКНЕННЯ: накладаються поверх поточної анімації
+   p — прогрес 0..1, k — номер палки, c — колір, який палка мала б зараз
+   ===================================================================== */
+const tEase=p=>p*p*(3-2*p);
+const WARM=[255,80,10];
+const TRANS={
+  instant:{n:'Миттєво',dur:0,in:c=>c,out:c=>c},
+  fade:{n:'Плавно',dur:1500,in:(c,p)=>sc(c,tEase(p)),out:(c,p)=>sc(c,1-tEase(p))},
+  sunrise:{n:'Схід / захід сонця',dur:3200,
+    in:(c,p)=>p<.6?sc(WARM,(p/.6)**2):mix(WARM,c,tEase((p-.6)/.4)),
+    out:(c,p)=>p<.45?mix(c,WARM,tEase(p/.45)):sc(WARM,(1-(p-.45)/.55)**2)},
+  neon:{n:'Неонова лампа',dur:1800,
+    in:(c,p,k,t)=>p>.85||rnd(floor(t/70)*1.7+k*13)<p*p*1.4?c:sc(c,.04),
+    out:(c,p,k,t)=>p<.1||rnd(floor(t/70)*2.3+k*7)>p*1.2?sc(c,1-p*.3):BLACK},
+  comet:{n:'Комета по палках',dur:1800,
+    in:(c,p,k)=>{const q=clamp((p-k*.35)/.5);return q<=0?BLACK:mix(sc(WHITE,S.bri/100),c,tEase(q))},
+    out:(c,p,k)=>{const q=clamp((p-(slots.length-1-k)*.35)/.5);return q<.15?mix(c,sc(WHITE,S.bri/100),q/.15):sc(c,(1-q)**2)}},
+  pulse:{n:'Три удари серця',dur:2400,
+    in:(c,p)=>p<.75?sc(c,sin(p/.75*3*PI)**2*(.35+.65*p/.75)):sc(c,tEase((p-.75)/.25)),
+    out:(c,p)=>p<.75?sc(c,sin(p/.75*3*PI+PI/2)**2*(1-p/.75)):BLACK},
+  rainbow:{n:'Веселка',dur:2600,
+    in:(c,p,k,t)=>sc(mix(hsv(t/1200+k*.3),c,tEase(p)),tEase(Math.min(1,p*2))),
+    out:(c,p,k,t)=>sc(mix(c,hsv(t/1200+k*.3),tEase(Math.min(1,p*2))),1-tEase(p))},
+  sparkle:{n:'Іскри',dur:2200,
+    in:(c,p,k,t)=>rnd(floor(t/60)*3.1+k*17)<p?c:sc(c,p*.15),
+    out:(c,p,k,t)=>rnd(floor(t/60)*4.3+k*11)<1-p?c:sc(c,(1-p)*.15)},
+  tv:{n:'Старий телевізор',dur:800,
+    in:(c,p)=>p<.15?sc(WHITE,S.bri/100*p/.15):mix(sc(WHITE,S.bri/100),c,tEase((p-.15)/.85)),
+    out:(c,p)=>p<.12?mix(c,sc(WHITE,S.bri/100),p/.12):sc(WHITE,S.bri/100*(1-(p-.12)/.88)**4)}
+};
+let trans=null;
+// запускає перехід; after() викликається, коли він закінчився (напр. відправити «вимкнути»)
+function startTrans(dir,list,after){
+  const T=TRANS[dir==='in'?S.onAnim:S.offAnim]||TRANS.fade;
+  const idx=list.map(s=>slots.indexOf(s)).filter(k=>k>=0);
+  if(!T.dur||!idx.length){trans=null;after&&after();return}
+  const t0=performance.now();
+  trans={dir,T,t0,slots:idx};
+  setTimeout(()=>{if(trans&&trans.t0===t0)trans=null;after&&after()},T.dur+40);
+}
+function transColor(c,k,now){
+  const p=clamp((now-trans.t0)/trans.T.dur);
+  try{return trans.T[trans.dir](c,p,k,now).map(v=>clamp(v,0,255))}catch(e){return c}
+}
+
 function frame(){
   const now=performance.now();const dt=Math.min(.25,(now-lastNow)/1000);lastNow=now;simT+=dt*S.speed/100;
   const P={c1:S.rbc?hsv(simT*.08):S.c1,c2:S.rbc?hsv(simT*.08+.5):S.c2,T:(now-fxStart)/1000};
@@ -1117,7 +1198,9 @@ function frame(){
     else if(s.fx&&FXBY[s.fx]){try{c=FXBY[s.fx].f(simT,S.sync?0:k,S.sync?1:n,P)}catch(e){c=BLACK}}
     else if(s.stat)c=s.stat;
     if(!c){s.color=null;return}
-    const kk=(now<s.flash?1:S.bri/100*ml);
+    // шоу самі вирішують, які шари реагують на звук, тож загальне «під музику» до них не множимо
+    const fxo=s.fx&&FXBY[s.fx],isShow=!!(fxo&&fxo.scn&&fxo.scn.show);
+    const kk=(now<s.flash?1:S.bri/100*(isShow?1:ml));
     c=[clamp(c[0]*kk,0,255),clamp(c[1]*kk,0,255),clamp(c[2]*kk,0,255)];
     // згладжування: колір плавно «доїжджає» до нового замість стрибка (стала часу до 0,3 с)
     if(S.smooth>0&&now>=s.flash&&s.sm){
@@ -1125,6 +1208,7 @@ function frame(){
       c=[s.sm[0]+(c[0]-s.sm[0])*a,s.sm[1]+(c[1]-s.sm[1])*a,s.sm[2]+(c[2]-s.sm[2])*a];
     }
     s.sm=c;
+    if(trans&&trans.slots.includes(k))c=transColor(c,k,now);
     s.color=c;if(!handedOff)queueColor(s,c);
   });
   pump(now);
@@ -1349,8 +1433,16 @@ function pauseAll(){
   $('#hStop').textContent=any?'▶ Продовжити':'⏸ Пауза';renderLib();
 }
 $('#hStop').onclick=pauseAll;
-$('#hOn').onclick=()=>{const l=targets();cmdTo(l,[0x7e,0x07,0x04,0xff,0x00,0x01,0x02,0x01,0xef]);l.forEach(s=>{s.hw=false;s.lastSent='';if(!s.fx&&!s.stat)s.fx=s.prevFx||'Веселка'});renderLib()};
-$('#hOff').onclick=()=>{const l=targets();l.forEach(s=>{if(s.fx)s.prevFx=s.fx;s.fx=null;s.stat=null;s.hw=false;s.pending=null});cmdTo(l,[0x7e,0x07,0x04,0x00,0x00,0x00,0x02,0x01,0xef]);renderLib()};
+$('#hOn').onclick=()=>{const l=targets();cmdTo(l,[0x7e,0x07,0x04,0xff,0x00,0x01,0x02,0x01,0xef]);l.forEach(s=>{s.hw=false;s.lastSent='';if(!s.fx&&!s.stat)s.fx=s.prevFx||'Веселка'});renderLib();startTrans('in',l)};
+$('#hOff').onclick=()=>{
+  const l=targets();
+  // спершу гарно гасимо, потім справді вимикаємо палки
+  startTrans('out',l,()=>{l.forEach(s=>{if(s.fx)s.prevFx=s.fx;s.fx=null;s.stat=null;s.hw=false;s.pending=null});cmdTo(l,[0x7e,0x07,0x04,0x00,0x00,0x00,0x02,0x01,0xef]);renderLib()});
+};
+for(const id of ['onAnim','offAnim']){
+  const el=$('#'+id);el.innerHTML=Object.entries(TRANS).map(([k,v])=>`<option value="${k}">${v.n}</option>`).join('');
+  el.value=TRANS[S[id]]?S[id]:(S[id]='sunrise');el.onchange=()=>{S[id]=el.value;store.set(id,el.value);startTrans(id==='onAnim'?'in':'out',slots.filter(s=>s.color),null)};
+}
 
 /* режими контролера */
 const MN={0x87:'Стрибок: 3 кольори',0x88:'Стрибок: 7 кольорів',0x89:'Плавний перехід: 3 кольори',0x8a:'Плавний перехід: 7 кольорів',0x8b:'Пульс червоний',0x8c:'Пульс зелений',0x8d:'Пульс синій',0x8e:'Пульс жовтий',0x8f:'Пульс блакитний',0x90:'Пульс фіолетовий',0x91:'Пульс білий',0x92:'Червоний ↔ зелений',0x93:'Червоний ↔ синій',0x94:'Зелений ↔ синій',0x95:'Мерехтіння: 7 кольорів',0x96:'Мерехтіння червоне',0x97:'Мерехтіння зелене',0x98:'Мерехтіння синє',0x99:'Мерехтіння жовте',0x9a:'Мерехтіння блакитне',0x9b:'Мерехтіння фіолетове',0x9c:'Мерехтіння біле'};
@@ -1403,6 +1495,8 @@ const AI_SYSTEM=`Ти світлодизайнер і програміст св�
 - flicker: живе полум'я/свічка/мерехтіння. speed (0.2–5), depth (0–1 сила мерехтіння), colors — від тьмяного до яскравого.
 - sparkle: випадкові іскри. density (0–1), flash_ms, decay_ms, colors.
 - wave: хвиля яскравості між палками. period_ms, stick_offset (0.5 — палки в протифазі), min.
+- onbeat: спалах на кожен удар музики, який палки чують мікрофоном (без мікрофона — рівномірно з period_ms). decay_ms, colors по черзі.
+Будь-який шар може мати audio (0–1): наскільки його яскравість залежить від гучності музики з мікрофона (0 — не залежить).
 Порада: фон + 1–3 шари зазвичай найкраще. Гроза = темно-синій glow або flicker + flash (random, double_prob≈0.5). Падаюча комета = comet (+ explode, якщо просять вибух) на чорному фоні.
 Кольори — насичені, гарні на світлодіодах (уникай сірих). name — коротка назва українською (2–4 слова), explanation — 1–2 речення українською.`;
 const AI_TOOL={
@@ -1415,6 +1509,8 @@ const AI_TOOL={
       explanation:{type:'string'},
       loop_ms:{type:'integer',description:'500–120000'},
       background:{type:'string',description:'#RRGGBB'},
+      show:{type:'boolean',description:'true лише для шоу під пісню'},
+      song:{type:'string'},artist:{type:'string'},bpm:{type:'number'},
       brightness:{type:'integer',description:'5–100'},
       layers:{type:'array',description:'1–6 шарів',items:{type:'object',required:['type','colors'],properties:{
         type:{type:'string',enum:SCN_LAYERS},
@@ -1426,7 +1522,8 @@ const AI_TOOL={
         direction:{type:'string',enum:['1to2','2to1','bounce','random']},travel_ms:{type:'integer'},tail_ms:{type:'integer'},pause_ms:{type:'integer'},
         explode:{type:'boolean'},explode_ms:{type:'integer'},explode_color:{type:'string'},
         random:{type:'boolean'},rate_per_min:{type:'number'},flash_ms:{type:'integer'},double_prob:{type:'number'},both_prob:{type:'number'},
-        speed:{type:'number'},depth:{type:'number'},density:{type:'number'}
+        speed:{type:'number'},depth:{type:'number'},density:{type:'number'},
+        audio:{type:'number',description:'0–1: наскільки шар реагує на гучність музики з мікрофона'}
       }}}
     }}
 };
@@ -1439,64 +1536,123 @@ async function aiClient(){
   // ключ лежить лише на цьому пристрої, тому браузерний доступ тут доречний
   return new Anthropic({apiKey:key,dangerouslyAllowBrowser:true});
 }
+// один запит до вибраної нейромережі → сирий сценарій (JSON). extra — додаткові правила (напр. для шоу)
+async function aiRequest(prompt,web,extra){
+  if(aiProv()==='gemini')return geminiScenario(prompt,web,extra);
+  const client=await aiClient();
+  const tools=[];
+  if(web)tools.push({type:'web_search_20260209',name:'web_search',max_uses:extra?5:3});
+  tools.push(AI_TOOL);
+  const messages=[{role:'user',content:prompt}];
+  let call=null,text='';
+  for(let round=0;round<5&&!call;round++){
+    const r=await client.beta.messages.create({
+      model:'claude-opus-5-5',
+      max_tokens:16000,
+      betas:['server-side-fallback-2026-07-01'],
+      fallbacks:'default',
+      output_config:{effort:'medium'},
+      system:AI_SYSTEM+(extra?'\n\n'+extra:''),
+      tools,
+      messages
+    });
+    if(r.stop_reason==='refusal'){throw new Error('Нейромережа відмовилась відповідати на цей запит'+(r.stop_details&&r.stop_details.explanation?': '+r.stop_details.explanation:''))}
+    for(const b of r.content){
+      if(b.type==='tool_use'&&b.name==='create_scenario')call=b.input;
+      if(b.type==='text')text+=b.text;
+    }
+    if(call)break;
+    if(r.stop_reason==='pause_turn'){messages.push({role:'assistant',content:r.content});continue}
+    if(r.stop_reason==='end_turn'){messages.push({role:'assistant',content:r.content},{role:'user',content:'Тепер виклич create_scenario.'});continue}
+    break;
+  }
+  if(!call)throw new Error(text?text.slice(0,200):'Нейромережа не повернула сценарій, спробуй ще раз');
+  return call;
+}
+function aiErrorText(e){
+  const st=e&&e.status,gem=aiProv()==='gemini',msg=String(e&&e.message||'');
+  return (st===401||(gem&&st===400&&/API key/i.test(msg)))?'Ключ не підходить: перевір його в 🔑':
+    (gem&&st===429)?'Безкоштовний ліміт Gemini на зараз вичерпано: спробуй за хвилину, а якщо не вийде — завтра':
+    (gem&&st===403)?'Gemini відмовив у доступі для цього ключа або країни: '+msg.slice(0,120):
+    st===429?'Забагато запитів, спробуй за хвилину':st===402||/credit|balance/i.test(msg)?'На акаунті Anthropic закінчився баланс':'Не вийшло: '+errText(e);
+}
 async function aiGenerate(){
   const prompt=$('#aiPrompt').value.trim();
   if(!prompt){toast('Опиши ефект або настрій');return}
   const btn=$('#aiGo'),out=$('#aiOut');
   btn.disabled=true;btn.textContent='✨ Думаю…';out.textContent=$('#aiWeb').checked?'Шукаю й складаю сценарій…':'Складаю сценарій…';
-  try{
-    if(aiProv()==='gemini'){applyScenario(await geminiScenario(prompt,$('#aiWeb').checked),prompt);return}
-    const client=await aiClient();
-    const tools=[];
-    if($('#aiWeb').checked)tools.push({type:'web_search_20260209',name:'web_search',max_uses:3});
-    tools.push(AI_TOOL);
-    const messages=[{role:'user',content:prompt}];
-    let call=null,text='';
-    for(let round=0;round<4&&!call;round++){
-      const r=await client.beta.messages.create({
-        model:'claude-opus-5-5',
-        max_tokens:12000,
-        betas:['server-side-fallback-2026-07-01'],
-        fallbacks:'default',
-        output_config:{effort:'medium'},
-        system:AI_SYSTEM,
-        tools,
-        messages
-      });
-      if(r.stop_reason==='refusal'){throw new Error('Нейромережа відмовилась відповідати на цей запит'+(r.stop_details&&r.stop_details.explanation?': '+r.stop_details.explanation:''))}
-      for(const b of r.content){
-        if(b.type==='tool_use'&&b.name==='create_scenario')call=b.input;
-        if(b.type==='text')text+=b.text;
-      }
-      if(call)break;
-      if(r.stop_reason==='pause_turn'){messages.push({role:'assistant',content:r.content});continue}
-      if(r.stop_reason==='end_turn'){messages.push({role:'assistant',content:r.content},{role:'user',content:'Тепер виклич create_scenario.'});continue}
-      break;
-    }
-    if(!call)throw new Error(text?text.slice(0,200):'Нейромережа не повернула сценарій, спробуй ще раз');
-    applyScenario(call,prompt);
-  }catch(e){
-    const st=e&&e.status;
-    const gem=aiProv()==='gemini',msg=String(e&&e.message||'');
-    out.textContent=(st===401||(gem&&st===400&&/API key/i.test(msg)))?'Ключ не підходить: перевір його в 🔑':
-      (gem&&st===429)?'Безкоштовний ліміт Gemini на зараз вичерпано: спробуй за хвилину, а якщо не вийде — завтра':
-      (gem&&st===403)?'Gemini відмовив у доступі для цього ключа або країни: '+msg.slice(0,120):
-      st===429?'Забагато запитів, спробуй за хвилину':st===402||/credit|balance/i.test(e.message||'')?'На акаунті Anthropic закінчився баланс':'Не вийшло: '+errText(e);
-    log('ШІ: '+errText(e));
-  }finally{btn.disabled=false;btn.textContent='✨ Створити світло'}
+  try{applyScenario(await aiRequest(prompt,$('#aiWeb').checked),prompt)}
+  catch(e){out.textContent=aiErrorText(e);log('ШІ: '+errText(e))}
+  finally{btn.disabled=false;btn.textContent='✨ Створити світло'}
 }
-// зберігає сценарій у локальну базу (розділ «ШІ-сценарії») і одразу вмикає його
+// зберігає сценарій у локальну базу (розділ «ШІ-сценарії»); звичайний одразу вмикається, шоу чекає «Старту»
 function applyScenario(raw,prompt){
   const s=sanitizeScenario(raw);
-  let base='✨ '+s.name,name=base,j=2;
+  let base=(s.show?'🎤 ':'✨ ')+s.name,name=base,j=2;
   while(FXBY[name]&&!FXBY[name].custom)name=base+' '+j++;
   s.name=name;s.prompt=String(prompt||'').slice(0,200);s.created=new Date().toISOString();
   scenarios=scenarios.filter(x=>x.name!==name);scenarios.push(s);store.set('scenarios',scenarios);rebuildCustoms();
+  log('ШІ-сценарій: '+name+' · '+s.layers.length+' шарів · '+Math.round(s.loop_ms/1000)+' с');
+  if(s.show)return s;
   applyFx(name);
   $('#aiOut').innerHTML='<b>'+esc(name.slice(2))+'</b>: '+esc(s.explanation)+' <span class="muted">('+s.layers.map(l=>l.type).join(' + ')+'; збережено в «ШІ-сценарії»)</span>';
-  log('ШІ-сценарій: '+name+' · '+JSON.stringify(s).length+' байт');
+  return s;
 }
 $('#aiGo').onclick=aiGenerate;
+
+/* ---------- 🎤 Шоу «Голос»: світлове шоу на всю пісню ---------- */
+const SHOW_INTRO_MS=6000;
+const SHOW_SYSTEM=`РЕЖИМ ШОУ «ГОЛОС». Користувач назвав пісню. Обов'язково знайди її в інтернеті (Spotify, YouTube, сайти з BPM і текстами): виконавця, точну назву, тривалість, темп (BPM) і структуру з приблизним часом: вступ, куплети, приспіви, бридж, кульмінація (високі ноти), фінал.
+Склади таймлайн на всю пісню. Час 0 — натискання «Старт»; перші ${SHOW_INTRO_MS} мс — «вихід учасника на сцену», пісня починається рівно на ${SHOW_INTRO_MS} мс (тобто всі частини пісні зсунь на +${SHOW_INTRO_MS}).
+- Обов'язково: show: true, song, artist, bpm. loop_ms = ${SHOW_INTRO_MS} + тривалість пісні + 4000.
+- 0–${SHOW_INTRO_MS} мс: білі й теплі прожектори по черзі на палках (pulse з stick_offset 0.5, короткі спалахи), в останню секунду — темрява, потім «розкриття» кольору пісні.
+- Кожна частина пісні — окремі шари зі своїми start_ms/end_ms: куплет спокійніше (glow або flicker, audio≈0.5); приспів яскравіше (pulse з period_ms = 60000/BPM або onbeat, audio≈0.8, інші кольори); бридж — зміна настрою; кульмінація — flash або sparkle; фінал — comet з explode або салют і плавне згасання до темряви.
+- onbeat: спалах на кожен удар, який палки чують через мікрофон (decay_ms 150–400, colors — кольори по черзі). audio (0–1): наскільки шар залежить від гучності музики.
+- Кольори під настрій і текст пісні; 8–20 шарів.
+- explanation: 1–2 речення: що за пісня і як побудоване шоу.`;
+let curShow=store.get('curShow',''),showTimers=[],beforeShow=null;
+function spotifyUrl(s){return 'https://open.spotify.com/search/'+encodeURIComponent(((s.artist||'')+' '+(s.song||s.name.replace(/^🎤 /,''))).trim())}
+function renderShow(){
+  const f=curShow&&FXBY[curShow];
+  $('#showCtl').style.display=f?'flex':'none';
+  if(!f)return;
+  const s=f.scn;
+  $('#showSpot').href=spotifyUrl(s);
+  $('#showOut').innerHTML='<b>'+esc((s.artist?s.artist+' — ':'')+(s.song||s.name))+'</b>'+(s.bpm?' · '+Math.round(s.bpm)+' BPM':'')+' · '+Math.round((s.loop_ms-SHOW_INTRO_MS)/1000)+' с<br>'+esc(s.explanation);
+}
+async function showPrepare(){
+  const song=$('#showSong').value.trim();
+  if(!song){toast('Напиши назву пісні');return}
+  const btn=$('#showPrep');btn.disabled=true;btn.textContent='🔍 Шукаю пісню…';$('#showOut').textContent='Шукаю пісню в інтернеті й ставлю шоу… (до хвилини)';
+  try{
+    const raw=await aiRequest('Пісня для шоу: '+song,true,SHOW_SYSTEM);
+    raw.show=true;
+    const s=applyScenario(raw,song);
+    curShow=s.name;store.set('curShow',curShow);renderShow();
+    toast('Шоу готове: натисни «Старт»');
+  }catch(e){$('#showOut').textContent=aiErrorText(e);log('Шоу: '+errText(e))}
+  finally{btn.disabled=false;btn.textContent='🔍 Підготувати шоу'}
+}
+async function showStart(){
+  if(!curShow||!FXBY[curShow]){toast('Спершу підготуй шоу');return}
+  showTimers.forEach(clearTimeout);showTimers=[];
+  if(!S.music){const ok=await startMusic();if(ok){S.music=true;$('#music').checked=true}}
+  beforeShow=beforeShow||targets().map(s=>s.fx);
+  applyFx(curShow);                           // таймлайн стартує з нуля
+  toast('🎤 На сцені…');
+  [[3000,'3…'],[4000,'2…'],[5000,'1…'],[SHOW_INTRO_MS,'🎶 Вмикай пісню!']].forEach(([ms,txt])=>showTimers.push(setTimeout(()=>toast(txt),ms)));
+}
+function showStop(){
+  showTimers.forEach(clearTimeout);showTimers=[];
+  const prev=beforeShow;beforeShow=null;
+  targets().forEach((s,k)=>{s.fx=(prev&&prev[k]&&prev[k]!==curShow)?prev[k]:'Тепле світло'});
+  renderLib();toast('Шоу зупинено');
+}
+$('#showPrep').onclick=showPrepare;
+$('#showSong').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();showPrepare()}});
+$('#showStart').onclick=showStart;
+$('#showStop').onclick=showStop;
+renderShow();
 $('#aiPrompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();aiGenerate()}});
 /* ---------- Gemini (Google AI Studio): безкоштовний варіант ---------- */
 const aiProv=()=>store.get('aiProv','gemini');
@@ -1524,10 +1680,10 @@ async function gemModel(){
   if(!ok.length)throw new Error('Gemini не знайшов доступної моделі для цього ключа');
   const name=ok[0].name.replace(/^models\//,'');store.set('gemModel',name);log('Gemini: модель '+name);return name;
 }
-async function geminiScenario(prompt,web){
+async function geminiScenario(prompt,web,extra){
   const model=await gemModel();
   const body={
-    systemInstruction:{parts:[{text:GEMINI_SYSTEM}]},
+    systemInstruction:{parts:[{text:GEMINI_SYSTEM+(extra?'\n\n'+extra:'')}]},
     contents:[{role:'user',parts:[{text:prompt}]}],
     generationConfig:web?{temperature:.9}:{temperature:.9,responseMimeType:'application/json'}
   };
